@@ -64,15 +64,24 @@ export class ChatService {
     );
 
     const extracted = await this.llm.extract(content);
+    // ponytail: upsert_taste_tag/write_memory RPCs use auth.uid(), which is NULL
+    // over the pooler; write the same rows directly with explicit user_id
     for (const tag of extracted.tags) {
-      await this.db.query(`select public.upsert_taste_tag($1, 1, null)`, [tag]);
+      await this.db.query(
+        `insert into public.taste_tags (user_id, tag, weight, parent_tag, updated_at)
+         values ($1, lower(trim($2)), 1, null, now())
+         on conflict (user_id, tag) do update
+           set weight = public.taste_tags.weight + excluded.weight,
+               updated_at = now()`,
+        [userId, tag],
+      );
     }
     for (const mem of extracted.memory) {
-      await this.db.query(`select public.write_memory($1, $2, 'chat', $3)`, [
-        mem.type,
-        mem.value,
-        mem.expires_at ?? null,
-      ]);
+      await this.db.query(
+        `insert into public.conversation_memory (user_id, type, value, source, expires_at)
+         values ($1, $2, $3, 'chat', $4)`,
+        [userId, mem.type, mem.value, mem.expires_at ?? null],
+      );
     }
 
     const rankRes = await this.db.query<RankRow>(
