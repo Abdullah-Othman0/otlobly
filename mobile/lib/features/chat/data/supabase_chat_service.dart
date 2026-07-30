@@ -81,7 +81,8 @@ class SupabaseChatService {
     if (res.statusCode == 401) {
       throw Exception('Your session expired. Please sign in again.');
     }
-    if (res.statusCode != 200) {
+    // Any 2xx: NestJS answers POST with 201 by default, not 200.
+    if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('Zo could not answer just now (${res.statusCode}). Try again.');
     }
     final body = jsonDecode(res.body) as Map<String, dynamic>;
