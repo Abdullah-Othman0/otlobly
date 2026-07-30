@@ -1,0 +1,148 @@
+import 'dart:math';
+
+import '../../../shared/models/app_models.dart' as app;
+import 'chat_models.dart';
+import 'supabase_chat_service.dart';
+
+class ZoResponse {
+  final String message;
+  final FoodItem? food;
+
+  const ZoResponse({required this.message, this.food});
+}
+
+class ChatRepository {
+  final SupabaseChatService _service;
+
+  ChatRepository(this._service);
+
+  Future<List<ChatMessage>> getChatHistory() => _service.getChatHistory();
+
+  Future<ZoResponse> askZo(
+    String userMessage,
+    List<ChatMessage> history, {
+    String? sessionId,
+  }) async {
+    try {
+      final remote = await _service.recommend(userMessage, sessionId: sessionId);
+      if (remote != null) {
+        return ZoResponse(message: remote.message, food: remote.food);
+      }
+    } catch (_) {
+      // fall through to local only if edge function unavailable
+    }
+
+    // ponytail: offline/dev fallback — delete when edge is always up
+    await _service.saveMessage(role: 'user', content: userMessage, sessionId: sessionId);
+    final response = _localSimulator(userMessage);
+    await _service.saveMessage(
+      role: 'assistant',
+      content: response.message,
+      type: response.food != null ? 'food_card' : 'text',
+      sessionId: sessionId,
+      payload: response.food == null
+          ? null
+          : {
+              'food': {
+                'id': response.food!.id,
+                'name': response.food!.name,
+                'description': response.food!.description,
+                'image_url': response.food!.imageUrl,
+                'price': response.food!.price,
+                'category': response.food!.category,
+                'tags': response.food!.tags,
+              },
+            },
+    );
+    return response;
+  }
+
+  Future<void> rejectSuggestion(String menuItemId) =>
+      _service.setRecommendationOutcome(menuItemId, 'rejected');
+
+  Future<void> openSuggestion(String menuItemId) =>
+      _service.setRecommendationOutcome(menuItemId, 'opened');
+
+  Future<void> writeOnboarding({
+    required List<String> tags,
+    String? avoid,
+    String? budget,
+    String? style,
+  }) =>
+      _service.writeOnboarding(tags: tags, avoid: avoid, budget: budget, style: style);
+
+  Future<List<app.Order>> getOrders() => _service.getOrders();
+
+  Future<List<ChatSession>> getSessions() => _service.getSessions();
+
+  Future<List<ChatMessage>> getSessionMessages(String sessionId) =>
+      _service.getSessionMessages(sessionId);
+
+  Future<ChatSession?> createSession(String title) => _service.createSession(title);
+
+  Future<OrderSummary> placeOrder(OrderSummary order, {String? sessionId}) =>
+      _service.placeOrder(order, sessionId: sessionId);
+
+  ZoResponse _localSimulator(String query) {
+    final lower = query.toLowerCase();
+    final random = Random();
+    final items = _mockItems;
+
+    if (lower.contains('veg') || lower.contains('plant')) {
+      final item = items.firstWhere(
+        (f) => f.tags.contains('vegetarian'),
+        orElse: () => items[random.nextInt(items.length)],
+      );
+      return ZoResponse(message: 'I found a great vegetarian option for you.', food: item);
+    }
+    if (lower.contains('spicy') || lower.contains('hot')) {
+      final item = items.firstWhere(
+        (f) => f.tags.contains('spicy'),
+        orElse: () => items[random.nextInt(items.length)],
+      );
+      return ZoResponse(message: 'Here is something with a kick.', food: item);
+    }
+    if (lower.contains('burger') || lower.contains('beef')) {
+      final item = items.firstWhere(
+        (f) => f.tags.contains('beef'),
+        orElse: () => items[random.nextInt(items.length)],
+      );
+      return ZoResponse(message: 'This burger should hit the spot.', food: item);
+    }
+    if (lower.contains('no') || lower.contains('else') || lower.contains('another')) {
+      return const ZoResponse(message: 'Tell me more about what you are craving.');
+    }
+    final item = items[random.nextInt(items.length)];
+    return ZoResponse(message: 'I picked this based on what is popular right now.', food: item);
+  }
+
+  List<FoodItem> get _mockItems => const [
+        FoodItem(
+          id: '1',
+          name: 'Roasted Cauliflower Steak',
+          description: 'Charred cauliflower with tahini drizzle.',
+          imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400',
+          price: 18,
+          category: 'Mains',
+          tags: ['vegetarian', 'vegan', 'healthy'],
+        ),
+        FoodItem(
+          id: '2',
+          name: 'Sichuan Mapo Tofu',
+          description: 'Silken tofu in chili bean sauce.',
+          imageUrl: 'https://images.unsplash.com/photo-1525755662778-989d0524087e?w=400',
+          price: 19,
+          category: 'Mains',
+          tags: ['spicy', 'sichuan', 'bold'],
+        ),
+        FoodItem(
+          id: '3',
+          name: 'Wagyu Burger',
+          description: 'A5 wagyu patty, truffle aioli.',
+          imageUrl: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400',
+          price: 28,
+          category: 'Mains',
+          tags: ['beef', 'premium', 'burger'],
+        ),
+      ];
+}

@@ -1,0 +1,323 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/theme/app_colors.dart';
+import '../../../settings/cubit/theme_cubit.dart';
+
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({super.key});
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = AppColors.of(context);
+
+    return Scaffold(
+      backgroundColor: c.background,
+      appBar: AppBar(
+        title: Text(
+          'Profile',
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w500,
+            color: c.onBackground,
+          ),
+        ),
+        backgroundColor: c.background,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          onPressed: () => context.pop(),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, color: c.onSurface, size: 18),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 30,
+                  backgroundColor: c.primaryContainer,
+                  child: Text(
+                    'Z',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: c.primary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'zawq User',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: c.onBackground,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Food Explorer',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: c.secondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ).animate().fadeIn(duration: 350.ms).slideY(begin: 0.1, end: 0),
+          const SizedBox(height: 24),
+          _buildAppearanceSection(),
+          const SizedBox(height: 24),
+          _buildSection(
+            title: 'Account',
+            items: [
+              _ProfileMenuItem(
+                icon: Icons.person_outline_rounded,
+                title: 'Personal Information',
+                subtitle: 'Name, email, phone',
+                onTap: () {},
+              ),
+              _ProfileMenuItem(
+                icon: Icons.restaurant_menu_rounded,
+                title: 'Dietary Preferences',
+                subtitle: 'Set your taste and allergies',
+                onTap: () {},
+              ),
+              _ProfileMenuItem(
+                icon: Icons.notifications_outlined,
+                title: 'Notifications',
+                subtitle: 'Push and email settings',
+                onTap: () => context.push('/notifications'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _buildSection(
+            title: 'Support',
+            items: [
+              _ProfileMenuItem(
+                icon: Icons.help_outline_rounded,
+                title: 'Help Center',
+                subtitle: 'FAQs and guides',
+                onTap: () => context.push('/help'),
+              ),
+              _ProfileMenuItem(
+                icon: Icons.contact_support_outlined,
+                title: 'Contact Support',
+                subtitle: 'Chat, email, or call us',
+                onTap: () => context.push('/contact-support'),
+              ),
+              _ProfileMenuItem(
+                icon: Icons.description_outlined,
+                title: 'Terms & Conditions',
+                subtitle: 'Legal agreements',
+                onTap: () => context.push('/terms'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 32),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: () {},
+              style: OutlinedButton.styleFrom(
+                foregroundColor: c.error,
+                side: BorderSide(color: c.error.withValues(alpha: 0.3), width: 1),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: Text(
+                'Sign Out',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: c.error,
+                ),
+              ),
+            ),
+          ).animate().fadeIn(duration: 350.ms, delay: 400.ms),
+          const SizedBox(height: 40),
+          Text(
+            'zawq v1.0.0',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: c.onSurfaceVariant.withValues(alpha: 0.5),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAppearanceSection() {
+    final theme = Theme.of(context);
+    final c = AppColors.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Appearance',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: c.onSurfaceVariant,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0.05,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: BlocBuilder<ThemeCubit, ThemeState>(
+            builder: (context, state) {
+              return Column(
+                children: ThemeMode.values.map((mode) {
+                  final isLast = mode == ThemeMode.values.last;
+                  final isSelected = state.mode == mode;
+                  final label = switch (mode) {
+                    ThemeMode.system => 'System',
+                    ThemeMode.light => 'Light',
+                    ThemeMode.dark => 'Dark',
+                  };
+                  final icon = switch (mode) {
+                    ThemeMode.system => Icons.brightness_auto_outlined,
+                    ThemeMode.light => Icons.light_mode_outlined,
+                    ThemeMode.dark => Icons.dark_mode_outlined,
+                  };
+                  return Column(
+                    children: [
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                        leading: Icon(icon, color: c.onSurfaceVariant, size: 20),
+                        title: Text(
+                          label,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: c.onBackground,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        trailing: isSelected
+                            ? Icon(Icons.check_circle, color: c.primary, size: 20)
+                            : null,
+                        onTap: () => context.read<ThemeCubit>().setMode(mode),
+                      ),
+                      if (!isLast)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 56),
+                          child: Container(height: 1, color: c.outlineVariant),
+                        ),
+                    ],
+                  );
+                }).toList(),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSection({
+    required String title,
+    required List<_ProfileMenuItem> items,
+  }) {
+    final theme = Theme.of(context);
+    final c = AppColors.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: c.onSurfaceVariant,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0.05,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            children: items.asMap().entries.map((entry) {
+              final index = entry.key;
+              final item = entry.value;
+              final isLast = index == items.length - 1;
+              return Column(
+                children: [
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                    leading: Icon(item.icon, color: c.onSurfaceVariant, size: 20),
+                    title: Text(
+                      item.title,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: c.onBackground,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    subtitle: Text(
+                      item.subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      color: c.onSurfaceVariant.withValues(alpha: 0.5),
+                      size: 20,
+                    ),
+                    onTap: item.onTap,
+                  ),
+                  if (!isLast)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 56),
+                      child: Container(height: 1, color: c.outlineVariant),
+                    ),
+                ],
+              );
+            }).toList(),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProfileMenuItem {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ProfileMenuItem({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+}

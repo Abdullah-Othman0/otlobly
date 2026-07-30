@@ -1,0 +1,8 @@
+# Minimal Supabase config for local CLI / deploy reference.
+# Deploy: supabase functions deploy recommend && supabase functions deploy ingest-vector
+
+[functions.recommend]
+verify_jwt = true
+
+[functions.ingest-vector]
+verify_jwt = true
