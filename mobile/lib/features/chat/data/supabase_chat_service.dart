@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -16,6 +17,22 @@ class SupabaseChatService {
   const SupabaseChatService(this.client, {this.uuid = const Uuid()});
 
   bool get _isLive => SupabaseConfig.isConfigured && client != null;
+
+  /// True when a real backend is reachable, so failures must surface instead of
+  /// being replaced by the offline simulator's mock food.
+  bool get isLive => _isLive;
+
+  /// Wakes the Render free instance (~30s cold start) while the user is still
+  /// reading the chat, so the first real message doesn't pay for it.
+  /// Fire and forget — a failed warmup changes nothing.
+  Future<void> warmup() async {
+    if (!_isLive) return;
+    try {
+      await http.get(ApiConfig.health).timeout(const Duration(seconds: 60));
+    } catch (_) {
+      // best effort
+    }
+  }
 
   Future<List<ChatMessage>> getChatHistory() async {
     if (!_isLive) return _welcomeMessages();
@@ -45,17 +62,27 @@ class SupabaseChatService {
     if (sessionId == null) return null;
 
     final uri = Uri.parse('${ApiConfig.chatSessionMessages}/$sessionId/messages');
-    final res = await http.post(
-      uri,
-      headers: {
-        'Authorization': 'Bearer ${session.accessToken}',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({'content': query}),
-    ).timeout(const Duration(seconds: 20)); // ponytail: 20s mobile cap; server LLm timeout is 12s
+    final http.Response res;
+    try {
+      // 60s: worst case is a ~35s Render cold start plus the server's 12s LLM
+      // timeout. A shorter cap turns a normal cold start into a failed message.
+      res = await http.post(
+        uri,
+        headers: {
+          'Authorization': 'Bearer ${session.accessToken}',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'content': query}),
+      ).timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      throw Exception('Zo is still waking up. Give it a moment and try again.');
+    }
 
+    if (res.statusCode == 401) {
+      throw Exception('Your session expired. Please sign in again.');
+    }
     if (res.statusCode != 200) {
-      throw Exception('zawq-server ${res.statusCode}: ${res.body}');
+      throw Exception('Zo could not answer just now (${res.statusCode}). Try again.');
     }
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (body['error'] != null) throw Exception(body['error'].toString());

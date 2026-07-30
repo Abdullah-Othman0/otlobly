@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Param,
+  ParseUUIDPipe,
   Post,
   Req,
   UsePipes,
@@ -28,7 +29,7 @@ export class ChatController {
   @Post()
   @UsePipes(validatePipe)
   async send(
-    @Param('id') sessionId: string,
+    @Param('id', ParseUUIDPipe) sessionId: string,
     @Body() dto: SendMessageDto,
     @Req() req: Request & { user?: { id: string; email?: string } },
   ) {

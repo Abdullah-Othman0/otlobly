@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
@@ -62,6 +64,8 @@ class ChatCubit extends Cubit<ChatState> {
       text.length <= 42 ? text : '${text.substring(0, 42)}…';
 
   Future<void> loadChat() async {
+    // Unawaited: wakes the server while history loads and the user types.
+    unawaited(_chatRepository.warmup());
     emit(state.copyWith(isLoading: true, errorMessage: null));
     try {
       final sessions = await _chatRepository.getSessions();

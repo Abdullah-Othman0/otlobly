@@ -18,6 +18,8 @@ class ChatRepository {
 
   Future<List<ChatMessage>> getChatHistory() => _service.getChatHistory();
 
+  Future<void> warmup() => _service.warmup();
+
   Future<ZoResponse> askZo(
     String userMessage,
     List<ChatMessage> history, {
@@ -29,10 +31,19 @@ class ChatRepository {
         return ZoResponse(message: remote.message, food: remote.food);
       }
     } catch (_) {
-      // fall through to local only if edge function unavailable
+      // With a real backend the error must reach the user. The simulator below
+      // returns mock food whose ids are not in menu_items, so ordering it fails
+      // on a foreign key — silently worse than showing the error.
+      if (_service.isLive) rethrow;
     }
 
-    // ponytail: offline/dev fallback — delete when edge is always up
+    // recommend() also returns null without throwing (no auth session, no
+    // session id). Same reasoning: live means never serve mock food.
+    if (_service.isLive) {
+      throw Exception('Zo needs you signed in to answer. Try signing in again.');
+    }
+
+    // ponytail: offline/dev fallback only — never runs against a live backend
     await _service.saveMessage(role: 'user', content: userMessage, sessionId: sessionId);
     final response = _localSimulator(userMessage);
     await _service.saveMessage(

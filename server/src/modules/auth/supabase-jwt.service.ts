@@ -19,10 +19,16 @@ export class SupabaseJwtService {
 
   async verify(token: string): Promise<JWTPayload> {
     if (this.hsSecret) {
-      const { payload } = await jwtVerify(token, this.hsSecret, {
-        algorithms: ['HS256'],
-      });
-      return payload;
+      try {
+        const { payload } = await jwtVerify(token, this.hsSecret, {
+          algorithms: ['HS256'],
+        });
+        return payload;
+      } catch (e) {
+        // ponytail: Supabase asymmetric signing keys sign ES256/RS256 —
+        // fall through to JWKS instead of 401-ing the whole app on rotation
+        if (!this.jwks) throw e;
+      }
     }
     if (this.jwks) {
       const { payload } = await jwtVerify(token, this.jwks, {

@@ -1,6 +1,5 @@
 import {
   Injectable,
-  OnModuleInit,
   OnModuleDestroy,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -8,12 +7,15 @@ import { ConfigService } from '@nestjs/config';
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
 
 @Injectable()
-export class DbService implements OnModuleInit, OnModuleDestroy {
+export class DbService implements OnModuleDestroy {
   private pool: Pool | null = null;
 
   constructor(private readonly config: ConfigService) {}
 
-  onModuleInit(): void {
+  // ponytail: pool built on first query, not at boot — a missing DATABASE_URL
+  // must not take /health down with it (Render probes it before env is right)
+  private getPool(): Pool {
+    if (this.pool) return this.pool;
     const url = this.config.get<string>('supabase.databaseUrl') ?? '';
     if (!url) throw new ServiceUnavailableException('DATABASE_URL missing');
     this.pool = new Pool({
@@ -21,6 +23,7 @@ export class DbService implements OnModuleInit, OnModuleDestroy {
       max: 5,
       idleTimeoutMillis: 30_000,
     });
+    return this.pool;
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -31,8 +34,7 @@ export class DbService implements OnModuleInit, OnModuleDestroy {
     text: string,
     params: unknown[],
   ): Promise<QueryResult<R>> {
-    if (!this.pool) throw new ServiceUnavailableException('db not ready');
-    const client: PoolClient = await this.pool.connect();
+    const client: PoolClient = await this.getPool().connect();
     try {
       return await client.query<R>(text, params);
     } finally {

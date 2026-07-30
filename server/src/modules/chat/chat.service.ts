@@ -1,5 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DbService } from './db.service';
 import { LlmService, RankRow } from './llm.service';
 
@@ -39,16 +38,21 @@ export interface SendMessageResult {
 
 @Injectable()
 export class ChatService {
-  private readonly logger = new Logger(ChatService.name);
-
   constructor(
     private readonly db: DbService,
     private readonly llm: LlmService,
-    private readonly config: ConfigService,
   ) {}
 
   async send(args: SendArgs): Promise<SendMessageResult> {
     const { userId, email, sessionId, content } = args;
+
+    // The pg connection is the postgres role, so RLS does not apply here.
+    // Prove the session belongs to this user before writing anything into it.
+    const owned = await this.db.query(
+      `select 1 from public.chat_sessions where id = $1 and user_id = $2`,
+      [sessionId, userId],
+    );
+    if (!owned.rowCount) throw new NotFoundException('session not found');
 
     await this.db.query(
       `insert into public.users (id, email)
@@ -117,31 +121,29 @@ export class ChatService {
       if (lr.rows[0]?.id) logIds.push(String(lr.rows[0].id));
     }
 
-    const food: FoodResult | null = top
-      ? {
-          id: top.menu_item_id,
-          name: top.name,
-          description: top.description,
-          image_url: top.image_url,
-          price: Number(top.price),
-          category: top.category,
-          tags: top.tags ?? [],
-          restaurant_id: top.restaurant_id,
-          restaurant_name: 'Zawq',
-          score: Number(top.final_score),
-        }
-      : null;
+    // rank_menu_items returns restaurant_id but not the name; one PK lookup.
+    const rest = await this.db.query<{ name: string }>(
+      `select name from public.restaurants where id = $1`,
+      [top.restaurant_id],
+    );
+
+    const food: FoodResult = {
+      id: top.menu_item_id,
+      name: top.name,
+      description: top.description,
+      image_url: top.image_url,
+      price: Number(top.price),
+      category: top.category,
+      tags: top.tags ?? [],
+      restaurant_id: top.restaurant_id,
+      restaurant_name: rest.rows[0]?.name ?? 'Zawq',
+      score: Number(top.final_score),
+    };
 
     await this.db.query(
       `insert into public.chat_messages (user_id, session_id, role, content, type, payload)
        values ($1, $2, 'assistant', $3, $4, $5::jsonb)`,
-      [
-        userId,
-        sessionId,
-        reply,
-        food ? 'food_card' : 'text',
-        food ? JSON.stringify({ food }) : null,
-      ],
+      [userId, sessionId, reply, 'food_card', JSON.stringify({ food })],
     );
 
     return {
