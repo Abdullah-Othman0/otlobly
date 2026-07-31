@@ -41,6 +41,10 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- Shown in the system permission dialog. App Review rejects vague
+	     wording, so it names the benefit and not the sensor. -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Zawq uses your location to recommend restaurants that can actually deliver to you. Recommendations still work without it.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

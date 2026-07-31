@@ -3,6 +3,7 @@ import 'package:get_it/get_it.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../constants/supabase_config.dart';
+import '../location/location_service.dart';
 
 import '../../features/auth/cubit/auth_cubit.dart';
 import '../../features/auth/data/auth_repository.dart';
@@ -31,8 +32,11 @@ class Injection {
       );
       final client = Supabase.instance.client;
       authClient = client.auth;
-      chatService = SupabaseChatService(client);
+      // Singleton on purpose: it caches the fix and latches a refusal, both of
+      // which are pointless if every request builds a new one.
+      chatService = SupabaseChatService(client, location: LocationService());
     } else {
+      // No backend, no ranking, nothing to locate for.
       chatService = const SupabaseChatService(null);
     }
 

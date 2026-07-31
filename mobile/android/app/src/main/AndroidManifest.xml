@@ -1,4 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Coarse only: recommendations rank restaurants by kilometres, so asking
+         for FINE would be requesting more than the feature uses. Optional —
+         android:required="false" keeps the app installable on devices with no
+         GPS, since it works fine without a location. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-feature android:name="android.hardware.location" android:required="false"/>
+    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
+
     <application
         android:label="zawq"
         android:name="${applicationName}"

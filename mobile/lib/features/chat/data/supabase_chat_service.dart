@@ -7,14 +7,20 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/api_config.dart';
 import '../../../core/constants/supabase_config.dart';
+import '../../../core/location/location_service.dart';
 import '../../../shared/models/app_models.dart' as app;
 import 'chat_models.dart';
 
 class SupabaseChatService {
   final SupabaseClient? client;
   final Uuid uuid;
+  final LocationService? location;
 
-  const SupabaseChatService(this.client, {this.uuid = const Uuid()});
+  const SupabaseChatService(
+    this.client, {
+    this.uuid = const Uuid(),
+    this.location,
+  });
 
   bool get _isLive => SupabaseConfig.isConfigured && client != null;
 
@@ -27,6 +33,9 @@ class SupabaseChatService {
   /// Fire and forget — a failed warmup changes nothing.
   Future<void> warmup() async {
     if (!_isLive) return;
+    // Warms an already-granted location at the same time — no dialog here, so
+    // it costs the customer nothing if they never granted it.
+    unawaited(location?.prime() ?? Future<void>.value());
     try {
       await http.get(ApiConfig.health).timeout(const Duration(seconds: 60));
     } catch (_) {
@@ -68,6 +77,11 @@ class SupabaseChatService {
     if (session == null) return null;
     if (sessionId == null) return null;
 
+    // Read, never awaited for: whatever fix exists ships now and a refresh
+    // runs in the background for the next turn. Null just leaves the server's
+    // distance term neutral.
+    final here = location?.coordinates();
+
     final uri = Uri.parse('${ApiConfig.chatSessionMessages}/$sessionId/messages');
     final http.Response res;
     try {
@@ -84,6 +98,8 @@ class SupabaseChatService {
           if (action != null) 'action': action,
           if (args != null) 'args': args,
           if (silent) 'silent': true,
+          if (here != null) 'lat': here.lat,
+          if (here != null) 'lng': here.lng,
         }),
       ).timeout(const Duration(seconds: 60));
     } on TimeoutException {
