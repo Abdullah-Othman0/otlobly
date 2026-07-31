@@ -39,6 +39,11 @@ export class NarratorService {
       `Action taken: ${action}`,
     ];
     if (note) lines.push(`Outcome note: ${note}`);
+    if (note === 'exhausted') {
+      lines.push(
+        'Nothing is left to show for this search. Do not pitch any dish; ask for a different cuisine, mood or budget.',
+      );
+    }
     if (view.food) {
       lines.push(
         `Now showing: ${view.food.name} (${money(view.food.price)}) from ${view.food.restaurant_name} — ${view.food.description}`,
@@ -82,10 +87,10 @@ export class NarratorService {
         ? 'مفيش حاجة مناسبة دلوقتي. قوللي مزاجك إيه أو ميزانيتك وأجرب تاني.'
         : "I couldn't find a match right now. Tell me a cuisine, mood, or budget and I'll try again.";
     }
-    if (note === 'exhausted' && view.food) {
+    if (note === 'exhausted') {
       return ar
-        ? `دي آخر حاجة عندي دلوقتي: ${view.food.name}. تحب أدور على حاجة تانية خالص؟`
-        : `That's everything I have for now — ${view.food.name} is the last one. Want me to search for something different?`;
+        ? 'خلصت الاقتراحات على الطلب ده. قوللي نوع تاني أو ميزانية وأدور من أول وجديد.'
+        : "That's everything I have for this one. Give me another cuisine or a budget and I'll start a fresh search.";
     }
     if (note === 'at_start' && view.food) {
       return ar

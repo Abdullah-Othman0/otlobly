@@ -33,6 +33,61 @@ type Handler = (ctx: ActionContext) => Promise<ActionResult>;
 
 const textView: View = { type: 'text', food: null, order: null };
 
+// The customer types sentences ("عايز حاجة حراق", "I want something spicy"),
+// the catalog stores words. Fillers would match dish names by accident, so
+// they go — what is left is matched with OR, not AND.
+const STOP_WORDS = new Set([
+  'and',
+  'any',
+  'eat',
+  'else',
+  'food',
+  'for',
+  'get',
+  'give',
+  'have',
+  'like',
+  'me',
+  'more',
+  'not',
+  'now',
+  'one',
+  'other',
+  'please',
+  'some',
+  'something',
+  'the',
+  'want',
+  'with',
+  'you',
+  'عايز',
+  'عاوز',
+  'عايزة',
+  'حاجة',
+  'حاجه',
+  'شيء',
+  'اكل',
+  'أكل',
+  'ياكل',
+  'تاني',
+  'تانية',
+  'غير',
+  'ممكن',
+  'ابغى',
+  'اريد',
+  'أريد',
+]);
+
+export const searchTerms = (query?: string): string[] =>
+  [
+    ...new Set(
+      (query ?? '')
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((w) => w.length > 2 && !STOP_WORDS.has(w)),
+    ),
+  ].slice(0, 6);
+
 const toCartLine = (c: Candidate, qty: number): CartLine => ({
   menu_item_id: c.menu_item_id,
   name: c.name,
@@ -79,7 +134,15 @@ export class ActionsService {
 
   private async search(ctx: ActionContext): Promise<ActionResult> {
     const limit = this.num('chat.candidateLimit', 10);
-    const candidates = await this.catalog.rank(ctx.userId, limit);
+    const terms = searchTerms(ctx.args.query);
+    // Three tries, each one looser: what they asked for minus what they have
+    // already seen → same words, repeats allowed → anything at all. Without
+    // the first two a re-search just re-serves the dish they just refused.
+    const candidates =
+      (await this.pick(ctx, limit, terms, ctx.state.shown)) ??
+      (await this.pick(ctx, limit, terms, [])) ??
+      (await this.pick(ctx, limit, [], ctx.state.shown)) ??
+      (await this.catalog.rank(ctx.userId, limit));
     if (!candidates.length) {
       return {
         state: { ...ctx.state, phase: 'IDLE', candidates: [], cursor: 0 },
@@ -100,6 +163,19 @@ export class ActionsService {
       shown: this.mergeShown(ctx.state.shown, candidates),
     };
     return { state, view: this.foodView(state), logIds };
+  }
+
+  private async pick(
+    ctx: ActionContext,
+    limit: number,
+    terms: string[],
+    exclude: string[],
+  ): Promise<Candidate[] | null> {
+    const found = await this.catalog.rank(ctx.userId, limit, {
+      terms,
+      exclude,
+    });
+    return found.length ? found : null;
   }
 
   private async next(ctx: ActionContext): Promise<ActionResult> {
@@ -124,18 +200,20 @@ export class ActionsService {
     }
 
     // Ran off the end: pull a wider slice and keep only dishes not shown yet.
-    const known = new Set(ctx.state.candidates.map((c) => c.menu_item_id));
+    const known = new Set([
+      ...ctx.state.shown,
+      ...ctx.state.candidates.map((c) => c.menu_item_id),
+    ]);
     const wider = await this.catalog.rank(
       ctx.userId,
       this.num('chat.candidateLimit', 10) * 3,
+      { exclude: [...known] },
     );
     const fresh = wider.filter((c) => !known.has(c.menu_item_id));
     if (!fresh.length) {
-      return {
-        state: ctx.state,
-        view: this.foodView(ctx.state),
-        note: 'exhausted',
-      };
+      // Re-sending the card they just rejected is exactly what reads as "it
+      // isn't listening" — say there is nothing left and show no card.
+      return { state: ctx.state, view: textView, note: 'exhausted' };
     }
     const candidates = [...ctx.state.candidates, ...fresh];
     const logIds = await this.catalog.logRecommendations(

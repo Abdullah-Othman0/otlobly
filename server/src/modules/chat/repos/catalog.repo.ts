@@ -34,13 +34,39 @@ const toCandidate = (r: RankRow): Candidate => ({
 export class CatalogRepo {
   constructor(private readonly db: DbService) {}
 
-  /** rank_menu_items has no restaurant name; the join saves an N+1 lookup. */
-  async rank(userId: string, limit: number): Promise<Candidate[]> {
+  /**
+   * rank_menu_items has no restaurant name; the join saves an N+1 lookup.
+   * `terms` narrows to what the customer asked for, `exclude` drops dishes
+   * already shown this session — without both, every re-search returns the
+   * same top-ranked dish.
+   */
+  async rank(
+    userId: string,
+    limit: number,
+    opts: { terms?: string[]; exclude?: string[] } = {},
+  ): Promise<Candidate[]> {
+    const terms = opts.terms ?? [];
+    const exclude = opts.exclude ?? [];
+    // The ranker applies its limit internally, so filtering its output would
+    // starve the result — over-fetch whenever a filter is on.
+    const fetch =
+      terms.length || exclude.length ? Math.max(limit * 5, 50) : limit;
     const res = await this.db.query<RankRow>(
       `select r.*, rest.name as restaurant_name
        from public.rank_menu_items($1, $2) r
-       left join public.restaurants rest on rest.id = r.restaurant_id`,
-      [userId, limit],
+       left join public.restaurants rest on rest.id = r.restaurant_id
+       where (cardinality($3::text[]) = 0 or exists (
+                select 1 from unnest($3::text[]) w
+                where r.name ilike '%' || w || '%'
+                   or r.description ilike '%' || w || '%'
+                   or r.category ilike '%' || w || '%'
+                   or exists (
+                     select 1 from unnest(r.tags) t where t ilike '%' || w || '%'
+                   )))
+         and not (r.menu_item_id = any($4::uuid[]))
+       order by r.final_score desc
+       limit $5`,
+      [userId, fetch, terms, exclude, limit],
     );
     return res.rows.map(toCandidate);
   }

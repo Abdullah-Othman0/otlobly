@@ -1,5 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { ActionsService } from './actions.service';
+import { ActionsService, searchTerms } from './actions.service';
 import { DeciderService } from './decider.service';
 import { LlmService } from '../llm.service';
 import { CatalogRepo } from '../repos/catalog.repo';
@@ -162,5 +162,84 @@ describe('ActionsService transitions', () => {
     });
     expect(result.state.phase).toBe('VIEWING_RECOMMENDATION');
     expect(result.view.food?.name).toBe('Koshari');
+  });
+
+  it('SHOW_NEXT past the last option shows no card instead of repeating it', async () => {
+    const state: ConversationState = {
+      ...viewing(),
+      cursor: 1,
+      shown: ['a', 'b'],
+    };
+    const result = await actions.execute('SHOW_NEXT_RECOMMENDATION', {
+      userId: 'u1',
+      state,
+      args: {},
+    });
+    expect(result.note).toBe('exhausted');
+    expect(result.view.type).toBe('text');
+    expect(result.view.food).toBeNull();
+  });
+});
+
+describe('search stops repeating itself', () => {
+  const config = new ConfigService({ chat: { candidateLimit: 10 } });
+  const menu = [candidate('a', 'Koshari'), candidate('b', 'Spicy Kofta')];
+  const calls: { terms: string[]; exclude: string[] }[] = [];
+  const catalog = {
+    rank: (_u: string, limit: number, opts: Record<string, string[]> = {}) => {
+      const terms = opts.terms ?? [];
+      const exclude = opts.exclude ?? [];
+      calls.push({ terms, exclude });
+      return Promise.resolve(
+        menu
+          .filter((c) => !exclude.includes(c.menu_item_id))
+          .filter(
+            (c) =>
+              !terms.length ||
+              terms.some((t) => c.name.toLowerCase().includes(t)),
+          )
+          .slice(0, limit),
+      );
+    },
+    logRecommendations: () => Promise.resolve([]),
+    setOutcome: () => Promise.resolve(),
+  } as unknown as CatalogRepo;
+  const actions = new ActionsService(config, catalog, {} as OrderRepo);
+
+  beforeEach(() => (calls.length = 0));
+
+  it('drops filler words and keeps the food words', () => {
+    expect(searchTerms('I want something spicy')).toEqual(['spicy']);
+    expect(searchTerms('عايز حاجة تانية')).toEqual([]);
+  });
+
+  it('searches for what was asked for, not the whole sentence', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: initialState(),
+      args: { query: 'I want something spicy' },
+    });
+    expect(calls[0].terms).toEqual(['spicy']);
+    expect(result.view.food?.name).toBe('Spicy Kofta');
+  });
+
+  it('skips a dish already shown rather than serving it again', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: { ...initialState(), shown: ['a'] },
+      args: { query: 'anything' },
+    });
+    expect(calls[0].exclude).toEqual(['a']);
+    expect(result.view.food?.name).toBe('Spicy Kofta');
+  });
+
+  it('loosens the filter instead of coming back empty', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: { ...initialState(), shown: ['a', 'b'] },
+      args: { query: 'sushi' },
+    });
+    expect(calls.length).toBeGreaterThan(1);
+    expect(result.view.food).not.toBeNull();
   });
 });

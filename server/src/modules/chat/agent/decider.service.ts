@@ -39,8 +39,10 @@ const SYSTEM = `You route messages for a food ordering assistant. Pick exactly O
 Reply with ONLY this JSON, no markdown:
 {"action":"<ACTION>","args":{"query":"","item":"","qty":1},"preferences":{"tags":[],"memory":[]}}
 
+A dish is already showing? Then rejecting it ("غيره", "مش عاجبني", "something else", "no") is SHOW_NEXT_RECOMMENDATION, never SEARCH_FOOD. Only pick SEARCH_FOOD if they name a different KIND of food ("عايز بيتزا", "make it seafood").
+
 Actions:
-SEARCH_FOOD - customer asks for food, or changes what they want. args.query = what they asked for.
+SEARCH_FOOD - customer asks for a kind of food, or switches cuisine. args.query = the food words ONLY ("spicy chicken"), never the whole sentence.
 SHOW_NEXT_RECOMMENDATION - customer wants a different option than the one shown ("غيره", "another", "not this")
 SHOW_PREVIOUS_RECOMMENDATION - customer wants the option shown before this one
 SHOW_DETAILS - customer asks about the dish currently shown
