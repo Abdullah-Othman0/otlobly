@@ -1,25 +1,23 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { DbService } from './db.service';
-import { LlmService, RankRow } from './llm.service';
+import { ConfigService } from '@nestjs/config';
+import { ActionsService } from './agent/actions.service';
+import {
+  Decision,
+  DecisionArgs,
+  DeciderService,
+} from './agent/decider.service';
+import { NarratorService } from './agent/narrator.service';
+import { Action, FoodView, OrderView, Phase, ViewType } from './agent/state';
+import { ConversationRepo } from './repos/conversation.repo';
 
 interface SendArgs {
   userId: string;
   email?: string;
   sessionId: string;
   content: string;
-}
-
-interface FoodResult {
-  id: string;
-  name: string;
-  description: string;
-  image_url: string;
-  price: number;
-  category: string;
-  tags: string[];
-  restaurant_id: string;
-  restaurant_name: string;
-  score: number;
+  action?: Action;
+  args?: DecisionArgs;
+  silent?: boolean;
 }
 
 interface CandidateResult {
@@ -31,131 +29,121 @@ interface CandidateResult {
 
 export interface SendMessageResult {
   message: string;
-  food: FoodResult | null;
+  type: ViewType;
+  state: Phase;
+  action: Action;
+  food: FoodView | null;
+  order: OrderView | null;
+  /** Kept for the pre-agent mobile build; same shape as before. */
   candidates: CandidateResult[];
   log_ids: string[];
 }
 
+// decide → execute → narrate. Nothing about food or orders lives here.
 @Injectable()
 export class ChatService {
   constructor(
-    private readonly db: DbService,
-    private readonly llm: LlmService,
+    private readonly config: ConfigService,
+    private readonly conversation: ConversationRepo,
+    private readonly decider: DeciderService,
+    private readonly actions: ActionsService,
+    private readonly narrator: NarratorService,
   ) {}
 
   async send(args: SendArgs): Promise<SendMessageResult> {
-    const { userId, email, sessionId, content } = args;
+    const { userId, email, sessionId, content, silent } = args;
 
-    // The pg connection is the postgres role, so RLS does not apply here.
-    // Prove the session belongs to this user before writing anything into it.
-    const owned = await this.db.query(
-      `select 1 from public.chat_sessions where id = $1 and user_id = $2`,
-      [sessionId, userId],
-    );
-    if (!owned.rowCount) throw new NotFoundException('session not found');
+    // Doubles as the ownership check — RLS does not apply to the pg role.
+    const state = await this.conversation.loadState(userId, sessionId);
+    if (!state) throw new NotFoundException('session not found');
 
-    await this.db.query(
-      `insert into public.users (id, email)
-       values ($1, $2)
-       on conflict (id) do nothing`,
-      [userId, email ?? null],
-    );
+    await this.conversation.ensureUser(userId, email);
 
-    await this.db.query(
-      `insert into public.chat_messages (user_id, session_id, role, content, type)
-       values ($1, $2, 'user', $3, 'text')`,
-      [userId, sessionId, content],
-    );
-
-    const extracted = await this.llm.extract(content);
-    // ponytail: upsert_taste_tag/write_memory RPCs use auth.uid(), which is NULL
-    // over the pooler; write the same rows directly with explicit user_id
-    for (const tag of extracted.tags) {
-      await this.db.query(
-        `insert into public.taste_tags (user_id, tag, weight, parent_tag, updated_at)
-         values ($1, lower(trim($2)), 1, null, now())
-         on conflict (user_id, tag) do update
-           set weight = public.taste_tags.weight + excluded.weight,
-               updated_at = now()`,
-        [userId, tag],
-      );
+    const decision = await this.decide(args, state, sessionId);
+    if (!silent) {
+      await this.conversation.appendMessage({
+        userId,
+        sessionId,
+        role: 'user',
+        content,
+      });
     }
-    for (const mem of extracted.memory) {
-      await this.db.query(
-        `insert into public.conversation_memory (user_id, type, value, source, expires_at)
-         values ($1, $2, $3, 'chat', $4)`,
-        [userId, mem.type, mem.value, mem.expires_at ?? null],
-      );
+    // Preferences are written before the action runs so a search in the same
+    // turn already ranks with them.
+    await this.conversation.savePreferences(userId, decision.preferences);
+
+    const result = await this.actions.execute(decision.action, {
+      userId,
+      state,
+      args: decision.args,
+    });
+
+    // A silent turn is a card edit: recompute and answer, say nothing.
+    const message = silent
+      ? ''
+      : await this.narrator.speak({
+          message: content,
+          action: decision.action,
+          view: result.view,
+          note: result.note,
+        });
+
+    await this.conversation.saveState(sessionId, result.state);
+    if (!silent) {
+      await this.conversation.appendMessage({
+        userId,
+        sessionId,
+        role: 'assistant',
+        content: message,
+        type: result.view.type,
+        payload: this.payload(result.view.food, result.view.order),
+      });
     }
-
-    const rankRes = await this.db.query<RankRow>(
-      `select * from public.rank_menu_items($1, 5)`,
-      [userId],
-    );
-    const rows = rankRes.rows ?? [];
-    if (!rows.length) {
-      const empty = await this.llm.explain(content, null, []);
-      const capMsg = empty.slice(0, 1000);
-      await this.db.query(
-        `insert into public.chat_messages (user_id, session_id, role, content, type)
-         values ($1, $2, 'assistant', $3, 'text')`,
-        [userId, sessionId, capMsg],
-      );
-      return { message: empty, food: null, candidates: [], log_ids: [] };
-    }
-
-    const top = rows[0];
-
-    const reply = (
-      await this.llm.explain(content, top, rows.slice(0, 3))
-    ).slice(0, 1000);
-
-    const logIds: string[] = [];
-    for (const row of rows.slice(0, 3)) {
-      const lr = await this.db.query<{ id: string }>(
-        `insert into public.recommendation_log (user_id, menu_item_id, final_score)
-         values ($1, $2, $3)
-         returning id`,
-        [userId, row.menu_item_id, row.final_score],
-      );
-      if (lr.rows[0]?.id) logIds.push(String(lr.rows[0].id));
-    }
-
-    // rank_menu_items returns restaurant_id but not the name; one PK lookup.
-    const rest = await this.db.query<{ name: string }>(
-      `select name from public.restaurants where id = $1`,
-      [top.restaurant_id],
-    );
-
-    const food: FoodResult = {
-      id: top.menu_item_id,
-      name: top.name,
-      description: top.description,
-      image_url: top.image_url,
-      price: Number(top.price),
-      category: top.category,
-      tags: top.tags ?? [],
-      restaurant_id: top.restaurant_id,
-      restaurant_name: rest.rows[0]?.name ?? 'Zawq',
-      score: Number(top.final_score),
-    };
-
-    await this.db.query(
-      `insert into public.chat_messages (user_id, session_id, role, content, type, payload)
-       values ($1, $2, 'assistant', $3, $4, $5::jsonb)`,
-      [userId, sessionId, reply, 'food_card', JSON.stringify({ food })],
-    );
 
     return {
-      message: reply,
-      food,
-      candidates: rows.slice(0, 3).map((r) => ({
-        id: r.menu_item_id,
-        name: r.name,
-        score: r.final_score,
-        reasons: r.reasons,
+      message,
+      type: result.view.type,
+      state: result.state.phase,
+      action: decision.action,
+      food: result.view.food,
+      order: result.view.order,
+      candidates: result.state.candidates.slice(0, 3).map((c) => ({
+        id: c.menu_item_id,
+        name: c.name,
+        score: c.score,
+        reasons: c.reasons,
       })),
-      log_ids: logIds,
+      log_ids: result.logIds ?? [],
     };
+  }
+
+  // A tap already carries its intent; only typed text needs the decider.
+  private async decide(
+    args: SendArgs,
+    state: Parameters<DeciderService['decide']>[0]['state'],
+    sessionId: string,
+  ): Promise<Decision> {
+    if (args.action) {
+      return {
+        action: args.action,
+        args: args.args ?? {},
+        preferences: { tags: [], memory: [] },
+        source: 'client',
+      };
+    }
+    const history = await this.conversation.recentTurns(
+      sessionId,
+      this.config.get<number>('chat.historyTurns') ?? 8,
+    );
+    return this.decider.decide({ message: args.content, state, history });
+  }
+
+  private payload(
+    food: FoodView | null,
+    order: OrderView | null,
+  ): Record<string, unknown> | null {
+    if (food) return { food };
+    if (order) return { order };
+    return null;
   }
 }

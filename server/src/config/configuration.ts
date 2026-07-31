@@ -26,5 +26,11 @@ export default () => ({
     throttleLimit: parseInt(process.env.CHAT_THROTTLE_LIMIT ?? '10', 10),
     throttleTtlMs: parseInt(process.env.CHAT_THROTTLE_TTL_MS ?? '60000', 10),
     contentMaxLength: parseInt(process.env.CHAT_CONTENT_MAX ?? '2000', 10),
+    // agent knobs
+    candidateLimit: parseInt(process.env.CHAT_CANDIDATE_LIMIT ?? '10', 10),
+    historyTurns: parseInt(process.env.CHAT_HISTORY_TURNS ?? '8', 10),
+    taxRate: parseFloat(process.env.CHAT_TAX_RATE ?? '0.1'),
+    deliveryFee: parseFloat(process.env.CHAT_DELIVERY_FEE ?? '2.99'),
+    etaMinutes: parseInt(process.env.CHAT_ETA_MINUTES ?? '35', 10),
   },
 });

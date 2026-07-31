@@ -41,4 +41,21 @@ export class DbService implements OnModuleDestroy {
       client.release();
     }
   }
+
+  // An order row without its items is corrupt data, so those two writes share
+  // a transaction. Everything else is single-statement and uses query().
+  async tx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client: PoolClient = await this.getPool().connect();
+    try {
+      await client.query('begin');
+      const result = await fn(client);
+      await client.query('commit');
+      return result;
+    } catch (e) {
+      await client.query('rollback');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
 }

@@ -180,8 +180,12 @@ create table if not exists public.chat_sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   title text not null default 'New chat',
+  -- agent conversation state, written only by the NestJS server
+  state jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
+alter table public.chat_sessions
+  add column if not exists state jsonb not null default '{}'::jsonb;
 create index if not exists chat_sessions_user_created on public.chat_sessions (user_id, created_at desc);
 
 create table if not exists public.chat_messages (

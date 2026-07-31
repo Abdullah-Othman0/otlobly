@@ -46,6 +46,9 @@ export class ChatController {
       email: req.user.email,
       sessionId,
       content: dto.content,
+      action: dto.action,
+      args: dto.args,
+      silent: dto.silent ?? false,
     });
   }
 }

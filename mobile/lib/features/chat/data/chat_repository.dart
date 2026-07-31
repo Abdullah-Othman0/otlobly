@@ -6,9 +6,21 @@ import 'supabase_chat_service.dart';
 
 class ZoResponse {
   final String message;
-  final FoodItem? food;
+  final MessageType type;
 
-  const ZoResponse({required this.message, this.food});
+  /// Server-owned conversation phase: VIEWING_RECOMMENDATION, BUILDING_ORDER,
+  /// CONFIRMING_ORDER, ORDER_COMPLETED, IDLE. Empty in simulator mode.
+  final String phase;
+  final FoodItem? food;
+  final OrderSummary? order;
+
+  const ZoResponse({
+    required this.message,
+    this.type = MessageType.text,
+    this.phase = '',
+    this.food,
+    this.order,
+  });
 }
 
 class ChatRepository {
@@ -20,15 +32,32 @@ class ChatRepository {
 
   Future<void> warmup() => _service.warmup();
 
+  /// [action]/[args] are set when the customer tapped a control, so the server
+  /// runs it verbatim instead of asking the LLM what they meant. [silent] edits
+  /// the order without adding anything to the transcript.
   Future<ZoResponse> askZo(
-    String userMessage,
-    List<ChatMessage> history, {
+    String userMessage, {
     String? sessionId,
+    String? action,
+    Map<String, dynamic>? args,
+    bool silent = false,
   }) async {
     try {
-      final remote = await _service.recommend(userMessage, sessionId: sessionId);
+      final remote = await _service.recommend(
+        userMessage,
+        sessionId: sessionId,
+        action: action,
+        args: args,
+        silent: silent,
+      );
       if (remote != null) {
-        return ZoResponse(message: remote.message, food: remote.food);
+        return ZoResponse(
+          message: remote.message,
+          type: remote.type,
+          phase: remote.phase,
+          food: remote.food,
+          order: remote.order,
+        );
       }
     } catch (_) {
       // With a real backend the error must reach the user. The simulator below
@@ -68,12 +97,6 @@ class ChatRepository {
     return response;
   }
 
-  Future<void> rejectSuggestion(String menuItemId) =>
-      _service.setRecommendationOutcome(menuItemId, 'rejected');
-
-  Future<void> openSuggestion(String menuItemId) =>
-      _service.setRecommendationOutcome(menuItemId, 'opened');
-
   Future<void> writeOnboarding({
     required List<String> tags,
     String? avoid,
@@ -91,8 +114,12 @@ class ChatRepository {
 
   Future<ChatSession?> createSession(String title) => _service.createSession(title);
 
-  Future<OrderSummary> placeOrder(OrderSummary order, {String? sessionId}) =>
-      _service.placeOrder(order, sessionId: sessionId);
+  ZoResponse _sim(String message, [FoodItem? food]) => ZoResponse(
+        message: message,
+        type: food != null ? MessageType.foodCard : MessageType.text,
+        phase: food != null ? 'VIEWING_RECOMMENDATION' : 'IDLE',
+        food: food,
+      );
 
   ZoResponse _localSimulator(String query) {
     final lower = query.toLowerCase();
@@ -104,27 +131,27 @@ class ChatRepository {
         (f) => f.tags.contains('vegetarian'),
         orElse: () => items[random.nextInt(items.length)],
       );
-      return ZoResponse(message: 'I found a great vegetarian option for you.', food: item);
+      return _sim('I found a great vegetarian option for you.', item);
     }
     if (lower.contains('spicy') || lower.contains('hot')) {
       final item = items.firstWhere(
         (f) => f.tags.contains('spicy'),
         orElse: () => items[random.nextInt(items.length)],
       );
-      return ZoResponse(message: 'Here is something with a kick.', food: item);
+      return _sim('Here is something with a kick.', item);
     }
     if (lower.contains('burger') || lower.contains('beef')) {
       final item = items.firstWhere(
         (f) => f.tags.contains('beef'),
         orElse: () => items[random.nextInt(items.length)],
       );
-      return ZoResponse(message: 'This burger should hit the spot.', food: item);
+      return _sim('This burger should hit the spot.', item);
     }
     if (lower.contains('no') || lower.contains('else') || lower.contains('another')) {
-      return const ZoResponse(message: 'Tell me more about what you are craving.');
+      return _sim('Tell me more about what you are craving.');
     }
     final item = items[random.nextInt(items.length)];
-    return ZoResponse(message: 'I picked this based on what is popular right now.', food: item);
+    return _sim('I picked this based on what is popular right now.', item);
   }
 
   List<FoodItem> get _mockItems => const [

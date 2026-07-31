@@ -13,6 +13,10 @@ class ChatCubit extends Cubit<ChatState> {
   final ChatRepository _chatRepository;
   final Uuid _uuid = const Uuid();
 
+  Timer? _quantityDebounce;
+  String? _pendingItem;
+  int? _pendingQty;
+
   ChatCubit(this._chatRepository) : super(const ChatState());
 
   void startNewChat() {
@@ -88,7 +92,11 @@ class ChatCubit extends Cubit<ChatState> {
     }
   }
 
-  Future<void> sendMessage(String text) async {
+  Future<void> sendMessage(
+    String text, {
+    String? action,
+    Map<String, dynamic>? args,
+  }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
 
@@ -108,129 +116,154 @@ class ChatCubit extends Cubit<ChatState> {
       state.copyWith(
         messages: updatedMessages,
         isLoading: true,
+        // chatting hides the quick replies while the turn is in flight; the
+        // cards themselves stay so the agent can keep referring to them.
         step: ChatStep.chatting,
-        suggestedFood: null,
-        currentOrder: null,
+        suggestedFood: state.suggestedFood,
+        currentOrder: state.currentOrder,
         errorMessage: null,
         activeSession: session,
       ),
     );
 
     try {
-      final response = await _chatRepository.askZo(trimmed, updatedMessages, sessionId: session?.id);
+      final response = await _chatRepository.askZo(
+        trimmed,
+        sessionId: session?.id,
+        action: action,
+        args: args,
+      );
       _emitResponse(response);
     } catch (e) {
+      // Keep the dish and the order draft on screen; only the turn failed.
       emit(
         state.copyWith(
           isLoading: false,
+          currentOrder: state.currentOrder,
+          suggestedFood: state.suggestedFood,
+          step: _stepFrom(
+            state.currentOrder != null
+                ? 'BUILDING_ORDER'
+                : state.suggestedFood != null
+                    ? 'VIEWING_RECOMMENDATION'
+                    : '',
+          ),
           errorMessage: e.toString(),
         ),
       );
     }
   }
 
-  Future<void> acceptFood() async {
-    final food = state.suggestedFood;
-    if (food == null) return;
+  // Quick replies go through the same agent turn as typed text, but carry the
+  // action explicitly: a tap is not something the LLM should have to guess.
+  Future<void> acceptFood() =>
+      sendMessage('Sounds good', action: 'ADD_ITEM');
 
-    await _chatRepository.openSuggestion(food.id);
+  Future<void> denyFood() =>
+      sendMessage('Show another', action: 'SHOW_NEXT_RECOMMENDATION');
 
-    final order = _buildOrderFromFood(food);
-    final detailsMessage = ChatMessage(
-      id: _uuid.v4(),
-      content: 'Here are the order details. Would you like to confirm or edit?',
-      sender: MessageSender.assistant,
-      type: MessageType.orderDetails,
-      timestamp: DateTime.now(),
-      orderSummary: order,
-    );
+  Future<void> confirmOrder() =>
+      sendMessage('Place it', action: 'CONFIRM_ORDER');
 
-    emit(
-      state.copyWith(
-        messages: [...state.messages, detailsMessage],
-        suggestedFood: null,
-        currentOrder: order,
-        step: ChatStep.reviewingOrder,
-      ),
-    );
-  }
-
-  Future<void> denyFood() async {
-    final food = state.suggestedFood;
-    if (food != null) {
-      await _chatRepository.rejectSuggestion(food.id);
-    }
-
-    final message = ChatMessage(
-      id: _uuid.v4(),
-      content: food == null
-          ? 'No worries — what are you in the mood for instead?'
-          : 'Got it, I\'ll skip ${food.name} from now on. What else sounds good?',
-      sender: MessageSender.assistant,
-      type: MessageType.text,
-      timestamp: DateTime.now(),
-    );
-
-    emit(
-      state.copyWith(
-        messages: [...state.messages, message],
-        suggestedFood: null,
-        currentOrder: null,
-        step: ChatStep.chatting,
-      ),
-    );
-  }
-
-  void editOrder() {
-    final message = ChatMessage(
-      id: _uuid.v4(),
-      content: 'Sure, what would you like to change about this order?',
-      sender: MessageSender.assistant,
-      type: MessageType.text,
-      timestamp: DateTime.now(),
-    );
-
-    emit(
-      state.copyWith(
-        messages: [...state.messages, message],
-        step: ChatStep.chatting,
-      ),
-    );
-  }
-
-  Future<void> confirmOrder() async {
+  /// Stepper on the order card. The card updates on the tap; the server
+  /// reprices in the background and its numbers win.
+  void changeQuantity(String itemName, int quantity) {
     final order = state.currentOrder;
     if (order == null) return;
+    final qty = quantity.clamp(0, 20);
 
-    emit(state.copyWith(isLoading: true));
+    final items = order.items
+        .map((i) => i.foodItem.name == itemName ? i.copyWith(quantity: qty) : i)
+        .where((i) => i.quantity > 0)
+        .toList();
 
+    // Emptying the order is a conversation event, not a card edit — let Zo say
+    // so instead of leaving the customer with a blank card.
+    if (items.isEmpty) {
+      _quantityDebounce?.cancel();
+      _pendingItem = null;
+      unawaited(sendMessage(
+        'Remove it',
+        action: 'REMOVE_ITEM',
+        args: {'item': itemName},
+      ));
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        messages: state.messages,
+        currentOrder: _reprice(order, items),
+        suggestedFood: state.suggestedFood,
+      ),
+    );
+
+    // A different line was mid-edit: flush it before starting a new window.
+    if (_pendingItem != null && _pendingItem != itemName) _flushQuantity();
+    _pendingItem = itemName;
+    _pendingQty = qty;
+    _quantityDebounce?.cancel();
+    _quantityDebounce = Timer(const Duration(milliseconds: 500), _flushQuantity);
+  }
+
+  void _flushQuantity() {
+    _quantityDebounce?.cancel();
+    final item = _pendingItem;
+    final qty = _pendingQty;
+    _pendingItem = null;
+    if (item == null || qty == null) return;
+    unawaited(_sendQuantity(item, qty));
+  }
+
+  Future<void> _sendQuantity(String item, int qty) async {
     try {
-      final placedOrder = await _chatRepository.placeOrder(order, sessionId: state.activeSession?.id);
-      final confirmationMessage = ChatMessage(
-        id: _uuid.v4(),
-        content: 'Your order has been placed! 🎉',
-        sender: MessageSender.assistant,
-        type: MessageType.orderConfirmation,
-        timestamp: DateTime.now(),
-        orderSummary: placedOrder,
+      final response = await _chatRepository.askZo(
+        'quantity',
+        sessionId: state.activeSession?.id,
+        action: 'UPDATE_ITEM',
+        args: {'item': item, 'qty': qty},
+        silent: true,
       );
-
+      // Silent turns never speak; they only correct the card.
       emit(
         state.copyWith(
-          messages: [...state.messages, confirmationMessage],
-          currentOrder: null,
-          step: ChatStep.confirmed,
-          isLoading: false,
+          messages: state.messages,
+          currentOrder: response.order ?? state.currentOrder,
+          suggestedFood: state.suggestedFood,
+          step: _stepFrom(response.phase),
         ),
       );
     } catch (e) {
+      // A failed edit must not swallow the card the customer is looking at.
       emit(
         state.copyWith(
-          isLoading: false,
+          messages: state.messages,
+          currentOrder: state.currentOrder,
+          suggestedFood: state.suggestedFood,
           errorMessage: e.toString(),
         ),
       );
     }
+  }
+
+  // ponytail: totals stay server-owned — the client only rescales the numbers
+  // the server last sent, it never learns the tax rate or the fee.
+  OrderSummary _reprice(OrderSummary order, List<OrderItem> items) {
+    final subtotal = items.fold<double>(0, (sum, i) => sum + i.totalPrice);
+    final rate = order.subtotal > 0 ? order.tax / order.subtotal : 0.0;
+    final tax = subtotal * rate;
+    return order.copyWith(
+      items: items,
+      subtotal: subtotal,
+      tax: tax,
+      total: subtotal + tax + order.deliveryFee,
+    );
+  }
+
+  @override
+  Future<void> close() {
+    _quantityDebounce?.cancel();
+    return super.close();
   }
 
   void _emitResponse(ZoResponse response) {
@@ -238,38 +271,39 @@ class ChatCubit extends Cubit<ChatState> {
       id: _uuid.v4(),
       content: response.message,
       sender: MessageSender.assistant,
-      type: response.food != null ? MessageType.foodCard : MessageType.text,
+      type: response.type,
       timestamp: DateTime.now(),
       foodItem: response.food,
+      orderSummary: response.order,
     );
 
+    final step = _stepFrom(response.phase);
     emit(
       state.copyWith(
         messages: [...state.messages, assistantMessage],
         isLoading: false,
-        suggestedFood: response.food,
-        step: response.food != null ? ChatStep.suggesting : ChatStep.chatting,
+        // The agent may talk without re-sending the card it is talking about,
+        // so the last known dish/order stays until the phase moves on.
+        suggestedFood: response.food ??
+            (step == ChatStep.suggesting ? state.suggestedFood : null),
+        currentOrder: response.order ??
+            (step == ChatStep.reviewingOrder ? state.currentOrder : null),
+        step: step,
       ),
     );
   }
 
-  OrderSummary _buildOrderFromFood(FoodItem food) {
-    const deliveryFee = 2.99;
-    const taxRate = 0.1;
-    final subtotal = food.price;
-    final tax = subtotal * taxRate;
-    final total = subtotal + tax + deliveryFee;
-
-    return OrderSummary(
-      orderId: _uuid.v4().substring(0, 8).toUpperCase(),
-      items: [
-        OrderItem(foodItem: food.copyWith(quantity: 1), quantity: 1),
-      ],
-      subtotal: subtotal,
-      tax: tax,
-      deliveryFee: deliveryFee,
-      total: total,
-      estimatedDelivery: DateTime.now().add(const Duration(minutes: 35)),
-    );
+  static ChatStep _stepFrom(String phase) {
+    switch (phase) {
+      case 'VIEWING_RECOMMENDATION':
+        return ChatStep.suggesting;
+      case 'BUILDING_ORDER':
+      case 'CONFIRMING_ORDER':
+        return ChatStep.reviewingOrder;
+      case 'ORDER_COMPLETED':
+        return ChatStep.confirmed;
+      default:
+        return ChatStep.chatting;
+    }
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../cubit/chat_cubit.dart';
@@ -115,35 +116,47 @@ class _ChatPageState extends State<ChatPage> {
                         itemCount: state.messages.length,
                         itemBuilder: (context, index) {
                           final message = state.messages[index];
-                          final isLatestFood = state.step == ChatStep.suggesting &&
+                          // The cards stay live while a turn is in flight so the
+                          // spinner lands on the button that was tapped; taps are
+                          // dropped meanwhile to prevent a double order.
+                          final busy = state.isLoading;
+                          final isLatestFood = (state.step == ChatStep.suggesting || busy) &&
                               state.suggestedFood != null &&
                               message.type == MessageType.foodCard &&
                               message.foodItem?.id == state.suggestedFood?.id &&
                               index == state.messages.lastIndexWhere(
                                 (m) => m.type == MessageType.foodCard,
                               );
-                          final isLatestOrder = state.step == ChatStep.reviewingOrder &&
-                              state.currentOrder != null &&
-                              message.type == MessageType.orderDetails &&
-                              index == state.messages.lastIndexWhere(
-                                (m) => m.type == MessageType.orderDetails,
-                              );
+                          final isLatestOrder =
+                              (state.step == ChatStep.reviewingOrder || busy) &&
+                                  state.currentOrder != null &&
+                                  message.type == MessageType.orderDetails &&
+                                  index == state.messages.lastIndexWhere(
+                                    (m) => m.type == MessageType.orderDetails,
+                                  );
+                          final cubit = context.read<ChatCubit>();
+                          // The live order outranks the copy stored on the
+                          // message, so a stepper tap redraws immediately.
+                          final shown = isLatestOrder
+                              ? message.copyWith(orderSummary: state.currentOrder)
+                              : message;
                           return ChatBubble(
-                            message: message,
+                            message: shown,
                             interactive: isLatestFood || isLatestOrder,
-                            onAccept: isLatestFood
-                                ? () => context.read<ChatCubit>().acceptFood()
+                            onAccept: isLatestFood && !busy ? cubit.acceptFood : null,
+                            onDeny: isLatestFood && !busy ? cubit.denyFood : null,
+                            onConfirmOrder:
+                                isLatestOrder && !busy ? cubit.confirmOrder : null,
+                            onQuantityChanged:
+                                isLatestOrder && !busy ? cubit.changeQuantity : null,
+                            onAddMore: isLatestOrder && !busy
+                                ? () => _focusNode.requestFocus()
                                 : null,
-                            onDeny: isLatestFood
-                                ? () => context.read<ChatCubit>().denyFood()
-                                : null,
-                            onConfirmOrder: isLatestOrder
-                                ? () => context.read<ChatCubit>().confirmOrder()
-                                : null,
-                            onEditOrder: isLatestOrder
-                                ? () => context.read<ChatCubit>().editOrder()
-                                : null,
-                            orderLoading: state.isLoading && isLatestOrder,
+                            onViewOrders:
+                                message.type == MessageType.orderConfirmation
+                                    ? () => context.pushNamed('orders')
+                                    : null,
+                            orderLoading: busy && isLatestOrder,
                           );
                         },
                       ),

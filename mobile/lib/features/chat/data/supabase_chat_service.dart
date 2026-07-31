@@ -52,8 +52,15 @@ class SupabaseChatService {
     return rows.map((r) => _messageFromRow(r)).toList();
   }
 
-  /// Core loop: NestJS extract → rank → explain → log.
-  Future<ZoRemoteResult?> recommend(String query, {String? sessionId}) async {
+  /// One turn of the agent: the server decides the action, runs it, and
+  /// returns the resulting card plus the conversation phase it left behind.
+  Future<ZoRemoteResult?> recommend(
+    String query, {
+    String? sessionId,
+    String? action,
+    Map<String, dynamic>? args,
+    bool silent = false,
+  }) async {
     if (!_isLive) return null;
     final c = client;
     if (c == null) return null;
@@ -72,7 +79,12 @@ class SupabaseChatService {
           'Authorization': 'Bearer ${session.accessToken}',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({'content': query}),
+        body: jsonEncode({
+          'content': query,
+          if (action != null) 'action': action,
+          if (args != null) 'args': args,
+          if (silent) 'silent': true,
+        }),
       ).timeout(const Duration(seconds: 60));
     } on TimeoutException {
       throw Exception('Zo is still waking up. Give it a moment and try again.');
@@ -93,34 +105,25 @@ class SupabaseChatService {
     FoodItem? food;
     final f = data['food'];
     if (f is Map) {
-      food = FoodItem(
-        id: f['id'].toString(),
-        name: f['name'] as String,
-        description: f['description'] as String? ?? '',
-        imageUrl: f['image_url'] as String? ?? '',
-        price: (f['price'] as num).toDouble(),
-        category: f['category'] as String? ?? 'Mains',
-        tags: (f['tags'] as List?)?.map((e) => e.toString()).toList() ?? const [],
-        restaurantName: f['restaurant_name'] as String? ?? 'Zawq',
-      );
+      food = _foodItemFromPayload(Map<String, dynamic>.from(f));
+    }
+
+    OrderSummary? order;
+    final o = data['order'];
+    if (o is Map) {
+      order = _orderSummaryFromPayload(Map<String, dynamic>.from(o));
     }
 
     return ZoRemoteResult(
       message: data['message'] as String? ?? 'Here is something you might like.',
+      // The agent decides what this turn is: a dish, an order draft, or talk.
+      type: _parseType(data['type'] as String? ?? (food != null ? 'food_card' : 'text')),
+      phase: data['state'] as String? ?? '',
       food: food,
-      // messages already persisted by the edge function
+      order: order,
+      // messages already persisted by the server
       alreadySaved: true,
     );
-  }
-
-  Future<void> setRecommendationOutcome(String menuItemId, String outcome) async {
-    if (!_isLive) return;
-    final c = client;
-    if (c == null) return;
-    await c.rpc('set_recommendation_outcome', params: {
-      'p_menu_item_id': menuItemId,
-      'p_outcome': outcome,
-    });
   }
 
   Future<void> writeOnboarding({
@@ -249,90 +252,6 @@ class SupabaseChatService {
     );
   }
 
-  Future<OrderSummary> placeOrder(OrderSummary order, {String? sessionId}) async {
-    if (!_isLive) {
-      await Future.delayed(const Duration(milliseconds: 600));
-      return order.copyWith(status: 'confirmed');
-    }
-    final c = client;
-    if (c == null) throw Exception('Supabase not configured');
-
-    final userId = c.auth.currentUser?.id;
-    if (userId == null) throw Exception('User not authenticated');
-
-    // ensure users row
-    await c.from('users').upsert({
-      'id': userId,
-      'email': c.auth.currentUser?.email,
-    });
-
-    String? restaurantId;
-    if (order.items.isNotEmpty) {
-      final mid = order.items.first.foodItem.id;
-      final mi = await c.from('menu_items').select('restaurant_id').eq('id', mid).maybeSingle();
-      restaurantId = mi?['restaurant_id']?.toString();
-    }
-
-    final inserted = await c
-        .from('orders')
-        .insert({
-          'user_id': userId,
-          'restaurant_id': restaurantId,
-          'status': 'placed',
-          'fulfillment_type': 'vendor_delivery',
-          'subtotal': order.subtotal,
-          'tax': order.tax,
-          'delivery_fee': order.deliveryFee,
-          'total': order.total,
-          'estimated_delivery': order.estimatedDelivery?.toIso8601String(),
-        })
-        .select()
-        .single();
-
-    final orderId = inserted['id'] as String;
-
-    for (final item in order.items) {
-      await c.from('order_items').insert({
-        'order_id': orderId,
-        'menu_item_id': item.foodItem.id,
-        'name': item.foodItem.name,
-        'qty': item.quantity,
-        'price_at_order': item.foodItem.price,
-      });
-      await setRecommendationOutcome(item.foodItem.id, 'ordered');
-    }
-
-    await saveMessage(
-      role: 'assistant',
-      content: 'Your order has been placed!',
-      type: 'order_confirmation',
-      sessionId: sessionId,
-      payload: {
-        'order': {
-          'order_id': orderId,
-          'items': [
-            for (final item in order.items)
-              {
-                'food_item_id': item.foodItem.id,
-                'name': item.foodItem.name,
-                'quantity': item.quantity,
-                'unit_price': item.foodItem.price,
-                'image_url': item.foodItem.imageUrl,
-                'category': item.foodItem.category,
-              },
-          ],
-          'subtotal': order.subtotal,
-          'tax': order.tax,
-          'delivery_fee': order.deliveryFee,
-          'total': order.total,
-          'status': 'placed',
-        },
-      },
-    );
-
-    return order.copyWith(orderId: orderId, status: 'placed');
-  }
-
   Future<List<app.Order>> getOrders() async {
     if (!_isLive) return [];
     final c = client;
@@ -450,6 +369,9 @@ class SupabaseChatService {
       deliveryFee: (payload['delivery_fee'] as num).toDouble(),
       total: (payload['total'] as num).toDouble(),
       status: payload['status'] as String? ?? 'pending',
+      estimatedDelivery: payload['estimated_delivery'] != null
+          ? DateTime.tryParse(payload['estimated_delivery'] as String)?.toLocal()
+          : null,
     );
   }
 
@@ -495,12 +417,19 @@ class SupabaseChatService {
 
 class ZoRemoteResult {
   final String message;
+  final MessageType type;
+  /// Conversation phase the agent left the session in (server-owned).
+  final String phase;
   final FoodItem? food;
+  final OrderSummary? order;
   final bool alreadySaved;
 
   const ZoRemoteResult({
     required this.message,
+    this.type = MessageType.text,
+    this.phase = '',
     this.food,
+    this.order,
     this.alreadySaved = false,
   });
 }

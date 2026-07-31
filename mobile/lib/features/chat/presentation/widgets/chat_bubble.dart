@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -11,7 +12,9 @@ class ChatBubble extends StatelessWidget {
   final VoidCallback? onAccept;
   final VoidCallback? onDeny;
   final VoidCallback? onConfirmOrder;
-  final VoidCallback? onEditOrder;
+  final void Function(String itemName, int quantity)? onQuantityChanged;
+  final VoidCallback? onAddMore;
+  final VoidCallback? onViewOrders;
   final bool orderLoading;
 
   const ChatBubble({
@@ -22,7 +25,9 @@ class ChatBubble extends StatelessWidget {
     this.onAccept,
     this.onDeny,
     this.onConfirmOrder,
-    this.onEditOrder,
+    this.onQuantityChanged,
+    this.onAddMore,
+    this.onViewOrders,
     this.orderLoading = false,
   });
 
@@ -34,12 +39,7 @@ class ChatBubble extends StatelessWidget {
     final time = DateFormat('HH:mm').format(message.timestamp);
 
     return Padding(
-      padding: EdgeInsets.only(
-        top: 10,
-        bottom: 2,
-        left: isUser ? 56 : 16,
-        right: isUser ? 16 : 56,
-      ),
+      padding: EdgeInsets.only(top: 10, bottom: 2, left: isUser ? 56 : 16, right: isUser ? 16 : 56),
       child: Column(
         crossAxisAlignment: isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
@@ -98,10 +98,9 @@ class ChatBubble extends StatelessWidget {
       ),
       child: Text(
         message.content,
-        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: isUser ? c.onPrimary : c.onSurface,
-              height: 1.45,
-            ),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyLarge?.copyWith(color: isUser ? c.onPrimary : c.onSurface, height: 1.45),
       ),
     );
   }
@@ -131,10 +130,7 @@ class ChatBubble extends StatelessWidget {
           ),
           child: Text(
             message.content,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: c.onSurface,
-              height: 1.45,
-            ),
+            style: theme.textTheme.bodyLarge?.copyWith(color: c.onSurface, height: 1.45),
           ),
         ),
         const SizedBox(height: 6),
@@ -154,19 +150,25 @@ class ChatBubble extends StatelessWidget {
                 child: SizedBox(
                   width: 56,
                   height: 56,
-                  child: item.imageUrl.isEmpty
-                      ? ColoredBox(
-                          color: c.surfaceVariant,
-                          child: Icon(Icons.restaurant, size: 22, color: c.onSurfaceVariant),
-                        )
-                      : Image.network(
-                          item.imageUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => ColoredBox(
+                  child:
+                      item.imageUrl.isEmpty
+                          ? ColoredBox(
                             color: c.surfaceVariant,
                             child: Icon(Icons.restaurant, size: 22, color: c.onSurfaceVariant),
+                          )
+                          : Image.network(
+                            item.imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder:
+                                (_, __, ___) => ColoredBox(
+                                  color: c.surfaceVariant,
+                                  child: Icon(
+                                    Icons.restaurant,
+                                    size: 22,
+                                    color: c.onSurfaceVariant,
+                                  ),
+                                ),
                           ),
-                        ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -211,7 +213,7 @@ class ChatBubble extends StatelessWidget {
             runSpacing: 6,
             children: [
               _ChatChip(label: 'Sounds good', filled: true, onTap: onAccept),
-              _ChatChip(label: 'Not this', onTap: onDeny),
+              _ChatChip(label: 'Show another', onTap: onDeny),
             ],
           ),
         ],
@@ -221,9 +223,11 @@ class ChatBubble extends StatelessWidget {
 
   Widget _buildOrderCard(BuildContext context) {
     final c = AppColors.of(context);
+    final theme = Theme.of(context);
     final order = message.orderSummary;
     if (order == null) return const SizedBox.shrink();
     final confirmed = message.type == MessageType.orderConfirmation;
+    final editable = interactive && !confirmed;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -233,75 +237,127 @@ class ChatBubble extends StatelessWidget {
           const SizedBox(height: 6),
         ],
         Container(
-          constraints: const BoxConstraints(maxWidth: 320),
+          constraints: const BoxConstraints(maxWidth: 340),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: c.surface,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: confirmed ? c.primaryContainer : c.outlineVariant.withValues(alpha: 0.6),
+              color: confirmed ? c.primary : c.outlineVariant.withValues(alpha: 0.6),
             ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                confirmed ? 'Order #${order.orderId}' : 'Quick check before I place it',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: confirmed ? c.primary : c.onBackground,
-                      fontWeight: FontWeight.w600,
+              if (confirmed)
+                Row(
+                  children: [
+                    Icon(Icons.check_circle_rounded, size: 18, color: c.primary),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Order #${order.orderId.substring(0, order.orderId.length.clamp(0, 8)).toUpperCase()}',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: c.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-              ),
-              const SizedBox(height: 10),
+                  ],
+                )
+              else
+                Text(
+                  'Your order',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: c.onBackground,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              const SizedBox(height: 12),
               ...order.items.map(
-                (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${item.quantity}× ${item.foodItem.name}',
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: c.onBackground),
-                        ),
-                      ),
-                      Text(
-                        '\$${item.totalPrice.toStringAsFixed(2)}',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: c.onBackground,
-                              fontWeight: FontWeight.w500,
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
+                (item) => _OrderLine(item: item, editable: editable, onChanged: onQuantityChanged),
               ),
-              Divider(height: 18, color: c.outlineVariant),
+              Divider(height: 20, color: c.outlineVariant),
+              // Every charge visible before the button, never after it.
+              _priceRow(context, 'Subtotal', order.subtotal),
+              const SizedBox(height: 4),
+              _priceRow(context, 'Tax', order.tax),
+              const SizedBox(height: 4),
+              _priceRow(context, 'Delivery', order.deliveryFee),
+              const SizedBox(height: 8),
               _priceRow(context, 'Total', order.total, emphasize: true),
-              if (order.estimatedDelivery != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Around ${DateFormat('HH:mm').format(order.estimatedDelivery!)}',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
+              if (order.estimatedDelivery != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(Icons.schedule_rounded, size: 14, color: c.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Text(
+                      confirmed
+                          ? 'Arriving around ${DateFormat('HH:mm').format(order.estimatedDelivery!)}'
+                          : 'Ready around ${DateFormat('HH:mm').format(order.estimatedDelivery!)}',
+                      style: theme.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ],
+              if (editable) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton(
+                    onPressed:
+                        orderLoading
+                            ? null
+                            : () {
+                              HapticFeedback.mediumImpact();
+                              onConfirmOrder?.call();
+                            },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: c.primary,
+                      foregroundColor: c.onPrimary,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child:
+                        orderLoading
+                            ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary),
+                            )
+                            // The amount sits on the button: no surprise at the tap.
+                            : Text('Place order · \$${order.total.toStringAsFixed(2)}'),
                   ),
                 ),
+                const SizedBox(height: 4),
+                Center(
+                  child: TextButton(
+                    onPressed: orderLoading ? null : onAddMore,
+                    child: Text(
+                      'Add something else',
+                      style: theme.textTheme.labelLarge?.copyWith(color: c.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+              ],
+              if (confirmed && onViewOrders != null) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton(
+                    onPressed: onViewOrders,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: c.primary,
+                      side: BorderSide(color: c.outline),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Text('Track my order'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
-        if (interactive && !confirmed) ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              _ChatChip(
-                label: orderLoading ? 'Placing…' : 'Place it',
-                filled: true,
-                onTap: orderLoading ? null : onConfirmOrder,
-              ),
-              _ChatChip(label: 'Change something', onTap: orderLoading ? null : onEditOrder),
-            ],
-          ),
-        ],
       ],
     );
   }
@@ -314,18 +370,176 @@ class ChatBubble extends StatelessWidget {
         Text(
           label,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: emphasize ? c.onBackground : c.onSurfaceVariant,
-                fontWeight: emphasize ? FontWeight.w600 : FontWeight.w400,
-              ),
+            color: emphasize ? c.onBackground : c.onSurfaceVariant,
+            fontWeight: emphasize ? FontWeight.w600 : FontWeight.w400,
+          ),
         ),
         Text(
           '\$${amount.toStringAsFixed(2)}',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: emphasize ? c.primary : c.onBackground,
-                fontWeight: FontWeight.w600,
-              ),
+            color: emphasize ? c.primary : c.onSurfaceVariant,
+            fontWeight: emphasize ? FontWeight.w600 : FontWeight.w400,
+          ),
         ),
       ],
+    );
+  }
+}
+
+/// One line of the order: thumbnail, name, unit price, quantity stepper.
+class _OrderLine extends StatelessWidget {
+  final OrderItem item;
+  final bool editable;
+  final void Function(String itemName, int quantity)? onChanged;
+
+  const _OrderLine({required this.item, required this.editable, this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final theme = Theme.of(context);
+    final food = item.foodItem;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              width: 40,
+              height: 40,
+              child:
+                  food.imageUrl.isEmpty
+                      ? ColoredBox(
+                        color: c.surfaceVariant,
+                        child: Icon(Icons.restaurant, size: 16, color: c.onSurfaceVariant),
+                      )
+                      : Image.network(
+                        food.imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder:
+                            (_, __, ___) => ColoredBox(
+                              color: c.surfaceVariant,
+                              child: Icon(Icons.restaurant, size: 16, color: c.onSurfaceVariant),
+                            ),
+                      ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  food.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: c.onBackground,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                Text(
+                  '\$${item.totalPrice.toStringAsFixed(2)}',
+                  style: theme.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          if (editable)
+            _QuantityStepper(
+              quantity: item.quantity,
+              onChanged: (q) => onChanged?.call(food.name, q),
+            )
+          else
+            Text(
+              '×${item.quantity}',
+              style: theme.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuantityStepper extends StatelessWidget {
+  final int quantity;
+  final ValueChanged<int> onChanged;
+
+  const _QuantityStepper({required this.quantity, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: c.outlineVariant),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _StepperButton(
+            // One is the floor for "less"; removing is its own explicit icon.
+            icon: quantity > 1 ? Icons.remove_rounded : Icons.delete_outline_rounded,
+            semanticLabel: quantity > 1 ? 'Remove one' : 'Remove item',
+            onTap: () => onChanged(quantity - 1),
+          ),
+          SizedBox(
+            width: 24,
+            child: Text(
+              '$quantity',
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: c.onBackground, fontWeight: FontWeight.w600),
+            ),
+          ),
+          _StepperButton(
+            icon: Icons.add_rounded,
+            semanticLabel: 'Add one',
+            onTap: quantity >= 20 ? null : () => onChanged(quantity + 1),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepperButton extends StatelessWidget {
+  final IconData icon;
+  final String semanticLabel;
+  final VoidCallback? onTap;
+
+  const _StepperButton({required this.icon, required this.semanticLabel, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: InkWell(
+        onTap:
+            onTap == null
+                ? null
+                : () {
+                  HapticFeedback.selectionClick();
+                  onTap!();
+                },
+        customBorder: const CircleBorder(),
+        // 44dp: the smallest target a thumb hits reliably.
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Icon(
+            icon,
+            size: 18,
+            color: onTap == null ? c.onSurfaceVariant.withValues(alpha: 0.4) : c.onBackground,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -340,24 +554,29 @@ class _ChatChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return Material(
-      color: filled ? c.primary : c.surface,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        onTap: onTap,
+    // Disabled chips stay in place but read as unavailable, so the layout does
+    // not jump while a turn is in flight.
+    return Opacity(
+      opacity: onTap == null ? 0.45 : 1,
+      child: Material(
+        color: filled ? c.primary : c.surface,
         borderRadius: BorderRadius.circular(999),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: filled ? null : Border.all(color: c.outline),
-          ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: filled ? c.onPrimary : c.onSurface,
-                  fontWeight: FontWeight.w500,
-                ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: filled ? null : Border.all(color: c.outline),
+            ),
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: filled ? c.onPrimary : c.onSurface,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
           ),
         ),
       ),
