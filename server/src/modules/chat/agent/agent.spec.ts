@@ -3,7 +3,10 @@ import { ActionsService, searchTerms } from './actions.service';
 import { DeciderService } from './decider.service';
 import { LlmService } from '../llm.service';
 import { CatalogRepo } from '../repos/catalog.repo';
+import { ConversationRepo } from '../repos/conversation.repo';
 import { OrderRepo } from '../repos/order.repo';
+import { DbService } from '../db.service';
+import { EmbeddingService } from '../embedding.service';
 import { Candidate, ConversationState, initialState } from './state';
 
 const offlineLlm = { enabled: false } as unknown as LlmService;
@@ -164,6 +167,18 @@ describe('ActionsService transitions', () => {
     expect(result.view.food?.name).toBe('Koshari');
   });
 
+  it('asks a question after three refusals instead of paging on', async () => {
+    const state: ConversationState = { ...viewing(), skips: 2 };
+    const result = await actions.execute('SHOW_NEXT_RECOMMENDATION', {
+      userId: 'u1',
+      state,
+      args: {},
+    });
+    expect(result.note).toBe('too_many_skips');
+    expect(result.view.food).toBeNull();
+    expect(result.state.skips).toBe(0);
+  });
+
   it('SHOW_NEXT past the last option shows no card instead of repeating it', async () => {
     const state: ConversationState = {
       ...viewing(),
@@ -178,6 +193,95 @@ describe('ActionsService transitions', () => {
     expect(result.note).toBe('exhausted');
     expect(result.view.type).toBe('text');
     expect(result.view.food).toBeNull();
+  });
+});
+
+const spyRepo = (embed: () => Promise<string | null>) => {
+  const queries: { sql: string; params: unknown[] }[] = [];
+  const db = {
+    query: (sql: string, params: unknown[]) => {
+      queries.push({ sql, params });
+      return Promise.resolve({ rows: [], rowCount: 0 });
+    },
+  } as unknown as DbService;
+  const embeddings = { embed } as unknown as EmbeddingService;
+  const repo = new CatalogRepo(
+    db,
+    embeddings,
+    new ConfigService({ chat: { learningRate: 1 } }),
+  );
+  return { repo, queries };
+};
+
+describe('outcomes teach the ranker', () => {
+  const run = async (outcome: 'ordered' | 'rejected' | 'ignored') => {
+    const { repo, queries } = spyRepo(() => Promise.resolve(null));
+    await repo.setOutcome('u1', 'm1', outcome);
+    return queries;
+  };
+
+  it('moves the dish tags up when it is ordered', async () => {
+    const queries = await run('ordered');
+    expect(queries).toHaveLength(2);
+    expect(queries[1].sql).toContain('taste_tags');
+    expect(queries[1].params[2]).toBe(1);
+  });
+
+  it('moves them down, more gently, when it is skipped', async () => {
+    const queries = await run('rejected');
+    expect(queries[1].params[2]).toBe(-0.25);
+  });
+
+  it('writes nothing extra for a zero-signal outcome', async () => {
+    expect(await run('ignored')).toHaveLength(1);
+  });
+});
+
+describe('customer location', () => {
+  const saveUser = async (lat?: number, lng?: number) => {
+    const queries: { sql: string; params: unknown[] }[] = [];
+    const db = {
+      query: (sql: string, params: unknown[]) => {
+        queries.push({ sql, params });
+        return Promise.resolve({ rows: [], rowCount: 0 });
+      },
+    } as unknown as DbService;
+    await new ConversationRepo(db).ensureUser('u1', 'a@b.c', lat, lng);
+    return queries[0].params[2];
+  };
+
+  // WKT is POINT(x y) — longitude first. Swapping them puts every Cairo
+  // customer in the Indian Ocean and every restaurant "far away", silently.
+  it('writes longitude before latitude', async () => {
+    expect(await saveUser(30.0444, 31.2357)).toBe('POINT(31.2357 30.0444)');
+  });
+
+  it('stores nothing when the client sent no coordinates', async () => {
+    expect(await saveUser()).toBeNull();
+  });
+});
+
+describe('semantic search degrades instead of breaking', () => {
+  it('passes the query vector to the ranker when embeddings are on', async () => {
+    const { repo, queries } = spyRepo(() => Promise.resolve('[0.1,0.2]'));
+    await repo.rank('u1', 5, { query: 'fried chicken' });
+    expect(queries[0].params[5]).toBe('[0.1,0.2]');
+  });
+
+  it('still ranks, with no vector, when embeddings are off or failed', async () => {
+    const { repo, queries } = spyRepo(() => Promise.resolve(null));
+    await repo.rank('u1', 5, { query: 'fried chicken' });
+    expect(queries[0].params[5]).toBeNull();
+  });
+
+  it('does not call out at all when there is no query text', async () => {
+    let calls = 0;
+    const { repo } = spyRepo(() => {
+      calls += 1;
+      return Promise.resolve(null);
+    });
+    await repo.rank('u1', 5);
+    expect(calls).toBe(0);
   });
 });
 

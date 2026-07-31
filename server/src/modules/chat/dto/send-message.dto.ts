@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Max,
@@ -55,4 +56,22 @@ export class SendMessageDto {
   @IsOptional()
   @IsBoolean()
   silent?: boolean;
+
+  /**
+   * Where the customer is, if the client knows. Sent with the message rather
+   * than through a separate endpoint — it changes as they move, and every chat
+   * turn is already a round trip. Both or neither; a lone coordinate is
+   * rejected below.
+   */
+  @IsOptional()
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng?: number;
 }

@@ -18,6 +18,8 @@ interface SendArgs {
   action?: Action;
   args?: DecisionArgs;
   silent?: boolean;
+  lat?: number;
+  lng?: number;
 }
 
 interface CandidateResult {
@@ -57,7 +59,9 @@ export class ChatService {
     const state = await this.conversation.loadState(userId, sessionId);
     if (!state) throw new NotFoundException('session not found');
 
-    await this.conversation.ensureUser(userId, email);
+    // Before the decision, so a search in this same turn ranks by where they
+    // are now and not where they were last message.
+    await this.conversation.ensureUser(userId, email, args.lat, args.lng);
 
     const decision = await this.decide(args, state, sessionId);
     if (!silent) {

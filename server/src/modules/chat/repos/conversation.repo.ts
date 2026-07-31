@@ -35,12 +35,26 @@ export class ConversationRepo {
     );
   }
 
-  async ensureUser(userId: string, email?: string): Promise<void> {
+  /**
+   * Coordinates are optional and only overwrite when present — a client that
+   * stops sending them (permission revoked mid-session) leaves the last known
+   * point rather than blanking it, which is the better guess of the two.
+   */
+  async ensureUser(
+    userId: string,
+    email?: string,
+    lat?: number,
+    lng?: number,
+  ): Promise<void> {
+    const point =
+      lat === undefined || lng === undefined ? null : `POINT(${lng} ${lat})`;
     await this.db.query(
-      `insert into public.users (id, email)
-       values ($1, $2)
-       on conflict (id) do nothing`,
-      [userId, email ?? null],
+      `insert into public.users (id, email, location)
+       values ($1, $2, st_geogfromtext($3::text))
+       on conflict (id) do update
+         set location = excluded.location
+         where excluded.location is not null`,
+      [userId, email ?? null, point],
     );
   }
 

@@ -134,15 +134,16 @@ export class ActionsService {
 
   private async search(ctx: ActionContext): Promise<ActionResult> {
     const limit = this.num('chat.candidateLimit', 10);
-    const terms = searchTerms(ctx.args.query);
+    const query = ctx.args.query ?? ctx.state.query ?? undefined;
+    const terms = searchTerms(query);
     // Three tries, each one looser: what they asked for minus what they have
     // already seen → same words, repeats allowed → anything at all. Without
     // the first two a re-search just re-serves the dish they just refused.
     const candidates =
-      (await this.pick(ctx, limit, terms, ctx.state.shown)) ??
-      (await this.pick(ctx, limit, terms, [])) ??
-      (await this.pick(ctx, limit, [], ctx.state.shown)) ??
-      (await this.catalog.rank(ctx.userId, limit));
+      (await this.pick(ctx, limit, terms, ctx.state.shown, query)) ??
+      (await this.pick(ctx, limit, terms, [], query)) ??
+      (await this.pick(ctx, limit, [], ctx.state.shown, query)) ??
+      (await this.catalog.rank(ctx.userId, limit, { query }));
     if (!candidates.length) {
       return {
         state: { ...ctx.state, phase: 'IDLE', candidates: [], cursor: 0 },
@@ -161,6 +162,7 @@ export class ActionsService {
       candidates,
       cursor: 0,
       shown: this.mergeShown(ctx.state.shown, candidates),
+      skips: 0,
     };
     return { state, view: this.foodView(state), logIds };
   }
@@ -170,10 +172,12 @@ export class ActionsService {
     limit: number,
     terms: string[],
     exclude: string[],
+    query?: string,
   ): Promise<Candidate[] | null> {
     const found = await this.catalog.rank(ctx.userId, limit, {
       terms,
       exclude,
+      query,
     });
     return found.length ? found : null;
   }
@@ -190,11 +194,24 @@ export class ActionsService {
       );
     }
 
+    // Three refusals in a row means the query missed, not that the pool is
+    // short. Asking one question is cheaper than paging through a search that
+    // was already wrong.
+    const skips = ctx.state.skips + 1;
+    if (skips >= this.num('chat.maxSkips', 3)) {
+      return {
+        state: { ...ctx.state, skips: 0 },
+        view: textView,
+        note: 'too_many_skips',
+      };
+    }
+
     if (ctx.state.cursor + 1 < ctx.state.candidates.length) {
       const state: ConversationState = {
         ...ctx.state,
         phase: 'VIEWING_RECOMMENDATION',
         cursor: ctx.state.cursor + 1,
+        skips,
       };
       return { state, view: this.foodView(state) };
     }
@@ -207,7 +224,7 @@ export class ActionsService {
     const wider = await this.catalog.rank(
       ctx.userId,
       this.num('chat.candidateLimit', 10) * 3,
-      { exclude: [...known] },
+      { exclude: [...known], query: ctx.state.query ?? undefined },
     );
     const fresh = wider.filter((c) => !known.has(c.menu_item_id));
     if (!fresh.length) {
@@ -226,6 +243,7 @@ export class ActionsService {
       candidates,
       cursor: ctx.state.cursor + 1,
       shown: this.mergeShown(ctx.state.shown, fresh),
+      skips,
     };
     return { state, view: this.foodView(state), logIds };
   }
@@ -290,6 +308,7 @@ export class ActionsService {
       phase: 'BUILDING_ORDER',
       cart,
       restaurant_id: target.restaurant_id,
+      skips: 0,
     };
     return {
       state,

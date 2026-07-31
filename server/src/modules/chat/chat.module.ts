@@ -3,6 +3,7 @@ import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
 import { LlmService } from './llm.service';
 import { DbService } from './db.service';
+import { EmbeddingService } from './embedding.service';
 import { ActionsService } from './agent/actions.service';
 import { DeciderService } from './agent/decider.service';
 import { NarratorService } from './agent/narrator.service';
@@ -16,6 +17,7 @@ import { OrderRepo } from './repos/order.repo';
     ChatService,
     LlmService,
     DbService,
+    EmbeddingService,
     DeciderService,
     ActionsService,
     NarratorService,

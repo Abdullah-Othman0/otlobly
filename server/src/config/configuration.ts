@@ -22,6 +22,19 @@ export default () => ({
     title: process.env.OPENROUTER_TITLE ?? 'Zawq',
     timeoutMs: parseInt(process.env.LLM_TIMEOUT_MS ?? '12000', 10),
   },
+  // Separate from `llm`: OpenRouter serves chat completions but not embeddings,
+  // so this usually points at a different host. No key → semantic search is off
+  // and ranking falls back to tags, which is the pre-pgvector behaviour.
+  embedding: {
+    // Deliberately NOT falling back to OPENAI_API_KEY: that one is an
+    // OpenRouter key, and pointing it at api.openai.com fails on every search.
+    apiKey: nullableString(process.env.EMBEDDING_API_KEY),
+    baseUrl: process.env.EMBEDDING_BASE_URL ?? 'https://api.openai.com/v1',
+    model: process.env.EMBEDDING_MODEL ?? 'text-embedding-3-small',
+    // must match the vector(N) column in supabase/004_semantic_and_distance.sql
+    dims: parseInt(process.env.EMBEDDING_DIMS ?? '1536', 10),
+    timeoutMs: parseInt(process.env.EMBEDDING_TIMEOUT_MS ?? '8000', 10),
+  },
   chat: {
     throttleLimit: parseInt(process.env.CHAT_THROTTLE_LIMIT ?? '10', 10),
     throttleTtlMs: parseInt(process.env.CHAT_THROTTLE_TTL_MS ?? '60000', 10),
@@ -32,5 +45,9 @@ export default () => ({
     taxRate: parseFloat(process.env.CHAT_TAX_RATE ?? '0.1'),
     deliveryFee: parseFloat(process.env.CHAT_DELIVERY_FEE ?? '2.99'),
     etaMinutes: parseInt(process.env.CHAT_ETA_MINUTES ?? '35', 10),
+    // consecutive "something else" before asking instead of paging
+    maxSkips: parseInt(process.env.CHAT_MAX_SKIPS ?? '3', 10),
+    // how hard an outcome moves taste_tags; the deltas need real usage to tune
+    learningRate: parseFloat(process.env.CHAT_LEARNING_RATE ?? '1'),
   },
 });

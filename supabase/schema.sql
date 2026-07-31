@@ -4,6 +4,7 @@
 
 create extension if not exists postgis;
 create extension if not exists pgcrypto;
+create extension if not exists vector;
 
 -- ─── 1. users ───────────────────────────────────────────────
 create table if not exists public.users (
@@ -12,8 +13,12 @@ create table if not exists public.users (
   name text,
   email text,
   city text default 'Cairo',
+  -- nullable: distance ranking stays neutral until a client sends coordinates
+  location geography(Point, 4326),
   created_at timestamptz not null default now()
 );
+alter table public.users add column if not exists location geography(Point, 4326);
+create index if not exists users_location_idx on public.users using gist (location);
 
 alter table public.users enable row level security;
 create policy "users read own" on public.users for select to authenticated using (auth.uid() = id);
@@ -101,10 +106,17 @@ create table if not exists public.menu_items (
   tags text[] not null default '{}',
   available boolean not null default true,
   taste_vector_base jsonb not null default '{}'::jsonb,
+  -- 1536 = text-embedding-3-small; must match EMBEDDING_DIMS. Fill with
+  -- `npm run embed` in server/.
+  embedding vector(1536),
   created_at timestamptz not null default now()
 );
+alter table public.menu_items add column if not exists embedding vector(1536);
 create index if not exists menu_items_restaurant_idx on public.menu_items (restaurant_id);
 create index if not exists menu_items_tags_idx on public.menu_items using gin (tags);
+-- hnsw, not ivfflat: no lists to tune, works on a table that is still filling up
+create index if not exists menu_items_embedding_idx
+  on public.menu_items using hnsw (embedding vector_cosine_ops);
 
 alter table public.menu_items enable row level security;
 create policy "menu readable" on public.menu_items for select to authenticated using (true);
@@ -167,7 +179,7 @@ create policy "order items insert own" on public.order_items for insert to authe
 -- ─── ranking_config ─────────────────────────────────────────
 create table if not exists public.ranking_config (
   id int primary key default 1 check (id = 1),
-  weights jsonb not null default '{"taste":45,"context":20,"distance":15,"price_match":10,"freshness":10}'::jsonb,
+  weights jsonb not null default '{"taste":45,"context":20,"distance":15,"price_match":10,"freshness":10,"semantic":30}'::jsonb,
   updated_at timestamptz not null default now()
 );
 insert into public.ranking_config (id) values (1) on conflict (id) do nothing;
@@ -212,9 +224,14 @@ create policy "messages read own" on public.chat_messages for select to authenti
 create policy "messages insert own" on public.chat_messages for insert to authenticated with check (auth.uid() = user_id);
 
 -- ─── rank (Postgres function, no cron) ──────────────────────
+-- Signature changed in 004: a default param overloads rather than replaces,
+-- which makes every 2-arg call ambiguous.
+drop function if exists public.rank_menu_items(uuid, int);
+
 create or replace function public.rank_menu_items(
   p_user_id uuid,
-  p_limit int default 5
+  p_limit int default 5,
+  p_embedding text default null
 )
 returns table (
   menu_item_id uuid,
@@ -240,7 +257,10 @@ declare
   w_distance numeric;
   w_price numeric;
   w_fresh numeric;
+  w_semantic numeric;
   budget_max numeric;
+  user_loc geography;
+  q vector(1536);
 begin
   select weights into w from public.ranking_config where id = 1;
   w_taste := coalesce((w->>'taste')::numeric, 45);
@@ -248,6 +268,18 @@ begin
   w_distance := coalesce((w->>'distance')::numeric, 15);
   w_price := coalesce((w->>'price_match')::numeric, 10);
   w_fresh := coalesce((w->>'freshness')::numeric, 10);
+  w_semantic := coalesce((w->>'semantic')::numeric, 30);
+
+  -- No query vector → the term is switched off, not scored as zero-similarity.
+  -- Otherwise every dish is penalised equally and the weight just shrinks the
+  -- spread of the other four.
+  if p_embedding is null or p_embedding = '' then
+    w_semantic := 0;
+  else
+    q := p_embedding::vector(1536);
+  end if;
+
+  select u.location into user_loc from public.users u where u.id = p_user_id;
 
   select nullif(regexp_replace(cm.value, '[^0-9.]', '', 'g'), '')::numeric
     into budget_max
@@ -282,7 +314,8 @@ begin
       mi.price as mprice,
       mi.category as mcat,
       mi.tags as mtags,
-      -- taste: tag overlap + vector keys
+      -- taste: tag overlap + vector keys. Weights are signed — an ordered dish
+      -- pushes its tags up, a skipped one pushes them down.
       (
         coalesce((
           select sum(tg.weight)
@@ -302,8 +335,14 @@ begin
           else 1
         end
       )::numeric as context_raw,
-      -- distance: no user geo yet → neutral 1 (ponytail: wire user lat/lng later)
-      1::numeric as distance_raw,
+      -- distance: halves every 5km. Neutral 1 while either end is unknown, so
+      -- a customer who never shared a location is not ranked as if far away.
+      (
+        case
+          when user_loc is null or r.location is null then 1
+          else 1.0 / (1.0 + st_distance(user_loc, r.location) / 1000.0 / 5.0)
+        end
+      )::numeric as distance_raw,
       -- price match
       (
         case
@@ -316,8 +355,17 @@ begin
       -- freshness: newer dishes slightly preferred; new restaurants not penalized
       (
         1.0 / (1.0 + extract(epoch from (now() - mi.created_at)) / 86400.0 / 30.0)
-      )::numeric as fresh_raw
+      )::numeric as fresh_raw,
+      -- semantic: cosine similarity to what they actually asked for. A dish
+      -- with no embedding scores 0 rather than dropping out of the results.
+      (
+        case
+          when q is null or mi.embedding is null then 0
+          else greatest(1 - (mi.embedding <=> q), 0)
+        end
+      )::numeric as semantic_raw
     from public.menu_items mi
+    left join public.restaurants r on r.id = mi.restaurant_id
     where mi.available = true
   )
   select
@@ -331,11 +379,12 @@ begin
     s.mtags,
     round(
       (
-        (least(s.taste_raw, 5) / 5.0) * w_taste
+        (greatest(least(s.taste_raw, 5), -5) / 5.0) * w_taste
         + s.context_raw * w_context
         + s.distance_raw * w_distance
         + s.price_raw * w_price
         + s.fresh_raw * w_fresh
+        + s.semantic_raw * w_semantic
       )::numeric,
       4
     ) as final_score,
@@ -344,7 +393,8 @@ begin
       'context', s.context_raw,
       'distance', s.distance_raw,
       'price_match', s.price_raw,
-      'freshness', s.fresh_raw
+      'freshness', s.fresh_raw,
+      'semantic', s.semantic_raw
     ) as reasons
   from scored s
   where s.context_raw > 0
@@ -353,7 +403,7 @@ begin
 end;
 $$;
 
-grant execute on function public.rank_menu_items(uuid, int) to authenticated, service_role;
+grant execute on function public.rank_menu_items(uuid, int, text) to authenticated, service_role;
 
 -- ─── helpers ────────────────────────────────────────────────
 create or replace function public.upsert_taste_tag(

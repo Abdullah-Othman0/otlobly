@@ -49,6 +49,10 @@ export class ChatController {
       action: dto.action,
       args: dto.args,
       silent: dto.silent ?? false,
+      // Half a coordinate is not a location; drop it rather than storing a
+      // point on the equator.
+      lat: dto.lng === undefined ? undefined : dto.lat,
+      lng: dto.lat === undefined ? undefined : dto.lng,
     });
   }
 }

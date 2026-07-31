@@ -44,6 +44,11 @@ export class NarratorService {
         'Nothing is left to show for this search. Do not pitch any dish; ask for a different cuisine, mood or budget.',
       );
     }
+    if (note === 'too_many_skips') {
+      lines.push(
+        'They have turned down three in a row, so the search is off. Do not pitch another dish; ask ONE question that narrows it — cuisine, mood or budget.',
+      );
+    }
     if (view.food) {
       lines.push(
         `Now showing: ${view.food.name} (${money(view.food.price)}) from ${view.food.restaurant_name} — ${view.food.description}`,
@@ -91,6 +96,11 @@ export class NarratorService {
       return ar
         ? 'خلصت الاقتراحات على الطلب ده. قوللي نوع تاني أو ميزانية وأدور من أول وجديد.'
         : "That's everything I have for this one. Give me another cuisine or a budget and I'll start a fresh search.";
+    }
+    if (note === 'too_many_skips') {
+      return ar
+        ? 'باين إني مش ماسك مزاجك. قوللي مطبخ معين أو ميزانية وأنا أظبطها.'
+        : "I'm clearly not reading you right. Give me a cuisine or a budget and I'll nail it.";
     }
     if (note === 'at_start' && view.food) {
       return ar

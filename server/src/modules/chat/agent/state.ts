@@ -57,6 +57,8 @@ export interface ConversationState {
   candidates: Candidate[];
   cursor: number;
   shown: string[];
+  /** Consecutive "something else" since the last search or add. */
+  skips: number;
   cart: CartLine[];
   restaurant_id: string | null;
   order_id: string | null;
@@ -110,6 +112,7 @@ export const initialState = (): ConversationState => ({
   candidates: [],
   cursor: 0,
   shown: [],
+  skips: 0,
   cart: [],
   restaurant_id: null,
   order_id: null,
@@ -129,6 +132,7 @@ export function parseState(raw: unknown): ConversationState {
       : [],
     cursor: typeof r.cursor === 'number' && r.cursor >= 0 ? r.cursor : 0,
     shown: Array.isArray(r.shown) ? r.shown.map((v) => String(v)) : [],
+    skips: typeof r.skips === 'number' && r.skips >= 0 ? r.skips : 0,
     cart: Array.isArray(r.cart) ? (r.cart as CartLine[]) : [],
     restaurant_id: typeof r.restaurant_id === 'string' ? r.restaurant_id : null,
     order_id: typeof r.order_id === 'string' ? r.order_id : null,
