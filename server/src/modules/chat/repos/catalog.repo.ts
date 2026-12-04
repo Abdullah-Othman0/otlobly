@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DbService } from '../db.service';
+import { DbService } from '../../../db/db.service';
 import { Candidate } from '../agent/state';
 
 interface RankRow {
@@ -7,11 +7,14 @@ interface RankRow {
   restaurant_id: string;
   restaurant_name: string | null;
   name: string;
+  name_ar: string | null;
   description: string;
   image_url: string;
   price: string | number;
   category: string;
   tags: string[] | null;
+  distance_km: string | number | null;
+  delivery_fee: string | number | null;
   final_score: string | number;
   reasons: Record<string, number> | null;
 }
@@ -28,17 +31,29 @@ const toCandidate = (r: RankRow): Candidate => ({
   tags: r.tags ?? [],
   score: Number(r.final_score),
   reasons: r.reasons ?? {},
+  distance_km: r.distance_km === null ? null : Number(r.distance_km),
+  delivery_fee: Number(r.delivery_fee ?? 0),
 });
+
+// A dish matches a word when the word is in its English or Arabic name,
+// description, category or tags.
+const MATCHES = `(
+  r.name ilike '%' || w || '%'
+  or coalesce(r.name_ar, '') ilike '%' || w || '%'
+  or r.description ilike '%' || w || '%'
+  or r.category ilike '%' || w || '%'
+  or exists (select 1 from unnest(r.tags) t where t ilike '%' || w || '%')
+)`;
 
 @Injectable()
 export class CatalogRepo {
   constructor(private readonly db: DbService) {}
 
   /**
-   * rank_menu_items has no restaurant name; the join saves an N+1 lookup.
-   * `terms` narrows to what the customer asked for, `exclude` drops dishes
-   * already shown this session — without both, every re-search returns the
-   * same top-ranked dish.
+   * rank_menu_items only returns dishes from open kitchens that deliver to
+   * the customer's pin. `terms` narrows to what they asked for, `exclude`
+   * drops dishes already shown this session — without both, every re-search
+   * returns the same top-ranked dish.
    */
   async rank(
     userId: string,
@@ -52,17 +67,10 @@ export class CatalogRepo {
     const fetch =
       terms.length || exclude.length ? Math.max(limit * 5, 50) : limit;
     const res = await this.db.query<RankRow>(
-      `select r.*, rest.name as restaurant_name
+      `select r.*
        from public.rank_menu_items($1, $2) r
-       left join public.restaurants rest on rest.id = r.restaurant_id
        where (cardinality($3::text[]) = 0 or exists (
-                select 1 from unnest($3::text[]) w
-                where r.name ilike '%' || w || '%'
-                   or r.description ilike '%' || w || '%'
-                   or r.category ilike '%' || w || '%'
-                   or exists (
-                     select 1 from unnest(r.tags) t where t ilike '%' || w || '%'
-                   )))
+                select 1 from unnest($3::text[]) w where ${MATCHES}))
          and not (r.menu_item_id = any($4::uuid[]))
        order by r.final_score desc
        limit $5`,
@@ -71,19 +79,40 @@ export class CatalogRepo {
     return res.rows.map(toCandidate);
   }
 
-  async findByName(name: string): Promise<Candidate | null> {
+  /** Same reachability rules as rank(): a named dish from a closed or
+   *  out-of-range kitchen is not found. */
+  async findByName(userId: string, name: string): Promise<Candidate | null> {
     const res = await this.db.query<RankRow>(
-      `select mi.id as menu_item_id, mi.restaurant_id, rest.name as restaurant_name,
-              mi.name, mi.description, mi.image_url, mi.price, mi.category, mi.tags,
-              0 as final_score, '{}'::jsonb as reasons
-       from public.menu_items mi
-       left join public.restaurants rest on rest.id = mi.restaurant_id
-       where mi.available = true and mi.name ilike '%' || $1 || '%'
-       order by length(mi.name)
+      `select r.*
+       from public.rank_menu_items($1, 500) r, (select $2::text as w) q
+       where ${MATCHES}
+       order by length(r.name), r.final_score desc
        limit 1`,
-      [name],
+      [userId, name],
     );
     return res.rows[0] ? toCandidate(res.rows[0]) : null;
+  }
+
+  /** Current menu truth for the cart lines — the cart's own prices are
+   *  never trusted at order time. */
+  async menuLines(
+    ids: string[],
+  ): Promise<
+    { id: string; name: string; price: number; restaurant_id: string }[]
+  > {
+    if (!ids.length) return [];
+    const res = await this.db.query<{
+      id: string;
+      name: string;
+      price: string;
+      restaurant_id: string;
+    }>(
+      `select id, name, price, restaurant_id
+       from public.menu_items
+       where id = any($1::uuid[]) and available = true`,
+      [ids],
+    );
+    return res.rows.map((r) => ({ ...r, price: Number(r.price) }));
   }
 
   async logRecommendations(

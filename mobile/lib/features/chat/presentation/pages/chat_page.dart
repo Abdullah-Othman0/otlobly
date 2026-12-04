@@ -152,6 +152,13 @@ class _ChatPageState extends State<ChatPage> {
                             onAddMore: isLatestOrder && !busy
                                 ? () => _focusNode.requestFocus()
                                 : null,
+                            onSetDelivery: busy
+                                ? null
+                                : () async {
+                                    final saved = await context
+                                        .push<bool>('/delivery-details');
+                                    if (saved == true) cubit.retryLast();
+                                  },
                             onViewOrders:
                                 message.type == MessageType.orderConfirmation
                                     ? () => context.pushNamed('orders')

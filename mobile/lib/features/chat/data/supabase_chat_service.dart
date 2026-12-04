@@ -123,6 +123,7 @@ class SupabaseChatService {
       order: order,
       // messages already persisted by the server
       alreadySaved: true,
+      prompt: data['prompt'] as String?,
     );
   }
 
@@ -342,6 +343,7 @@ class SupabaseChatService {
       orderSummary: row['payload']?['order'] != null
           ? _orderSummaryFromPayload(Map<String, dynamic>.from(row['payload']['order'] as Map))
           : null,
+      prompt: row['payload']?['prompt'] as String?,
     );
   }
 
@@ -424,6 +426,9 @@ class ZoRemoteResult {
   final OrderSummary? order;
   final bool alreadySaved;
 
+  /// e.g. `delivery_details`: the app must collect something first.
+  final String? prompt;
+
   const ZoRemoteResult({
     required this.message,
     this.type = MessageType.text,
@@ -431,5 +436,6 @@ class ZoRemoteResult {
     this.food,
     this.order,
     this.alreadySaved = false,
+    this.prompt,
   });
 }

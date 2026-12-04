@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CatalogRepo } from '../repos/catalog.repo';
+import { DeliveryRepo } from '../repos/delivery.repo';
 import { OrderRepo } from '../repos/order.repo';
 import { DecisionArgs } from './decider.service';
 import {
@@ -8,6 +9,7 @@ import {
   Candidate,
   CartLine,
   ConversationState,
+  Quote,
   View,
   currentCandidate,
   priceCart,
@@ -21,17 +23,24 @@ export interface ActionContext {
   args: DecisionArgs;
 }
 
+/** Something the app must collect before the conversation can go on. */
+export type Prompt = 'delivery_details';
+
 export interface ActionResult {
   state: ConversationState;
   view: View;
   /** Hint for the narrator when the outcome differs from the request. */
   note?: string;
+  prompt?: Prompt;
   logIds?: string[];
 }
 
 type Handler = (ctx: ActionContext) => Promise<ActionResult>;
 
 const textView: View = { type: 'text', food: null, order: null };
+
+/** Pin more than this far from the phone's own GPS fix gets flagged. */
+const PIN_GAP_FLAG_M = 1000;
 
 // The customer types sentences ("عايز حاجة حراق", "I want something spicy"),
 // the catalog stores words. Fillers would match dish names by accident, so
@@ -88,6 +97,15 @@ export const searchTerms = (query?: string): string[] =>
     ),
   ].slice(0, 6);
 
+const sameCart = (a: CartLine[], b: CartLine[]): boolean =>
+  a.length === b.length &&
+  a.every(
+    (l, i) =>
+      l.menu_item_id === b[i].menu_item_id &&
+      l.price === b[i].price &&
+      l.qty === b[i].qty,
+  );
+
 const toCartLine = (c: Candidate, qty: number): CartLine => ({
   menu_item_id: c.menu_item_id,
   name: c.name,
@@ -122,6 +140,7 @@ export class ActionsService {
     private readonly config: ConfigService,
     private readonly catalog: CatalogRepo,
     private readonly orders: OrderRepo,
+    private readonly delivery: DeliveryRepo,
   ) {}
 
   execute(action: Action, ctx: ActionContext): Promise<ActionResult> {
@@ -133,6 +152,20 @@ export class ActionsService {
   }
 
   private async search(ctx: ActionContext): Promise<ActionResult> {
+    // "No results" must never hide "we can't deliver to you".
+    const coverage = await this.delivery.coverage(ctx.userId);
+    if (coverage === 'missing') {
+      return {
+        state: ctx.state,
+        view: textView,
+        note: 'need_location',
+        prompt: 'delivery_details',
+      };
+    }
+    if (coverage !== 'ok') {
+      return { state: ctx.state, view: textView, note: coverage };
+    }
+
     const limit = this.num('chat.candidateLimit', 10);
     const terms = searchTerms(ctx.args.query);
     // Three tries, each one looser: what they asked for minus what they have
@@ -258,12 +291,18 @@ export class ActionsService {
 
   private async addItem(ctx: ActionContext): Promise<ActionResult> {
     const target = ctx.args.item
-      ? ((await this.catalog.findByName(ctx.args.item)) ??
+      ? ((await this.catalog.findByName(ctx.userId, ctx.args.item)) ??
         currentCandidate(ctx.state))
       : currentCandidate(ctx.state);
     if (!target) {
       return { state: ctx.state, view: textView, note: 'nothing_shown' };
     }
+
+    // A dish found by name, or a card left over from before the customer
+    // moved their pin, may not be deliverable any more.
+    const quote = await this.delivery.quote(ctx.userId, target.restaurant_id);
+    const blocked = this.blocked(ctx.state, quote);
+    if (blocked) return blocked;
 
     const qty = Math.min(Math.max(ctx.args.qty ?? 1, 1), 20);
     // One order, one restaurant (orders.restaurant_id). Switching kitchens
@@ -290,6 +329,7 @@ export class ActionsService {
       phase: 'BUILDING_ORDER',
       cart,
       restaurant_id: target.restaurant_id,
+      quote,
     };
     return {
       state,
@@ -345,6 +385,7 @@ export class ActionsService {
         ...previous,
         cart: [],
         restaurant_id: null,
+        quote: null,
         phase: previous.candidates.length ? 'VIEWING_RECOMMENDATION' : 'IDLE',
       };
       return { state, view: textView, note: 'cart_emptied' };
@@ -373,17 +414,71 @@ export class ActionsService {
   }
 
   private async confirmOrder(ctx: ActionContext): Promise<ActionResult> {
-    if (!ctx.state.cart.length) {
+    if (!ctx.state.cart.length || !ctx.state.restaurant_id) {
       return { state: ctx.state, view: textView, note: 'empty_cart' };
     }
-    const money = this.money(ctx.state.cart);
-    const eta = this.eta();
+
+    const profile = await this.delivery.profile(ctx.userId);
+    if (!profile.has_location || !profile.phone || !profile.address_line) {
+      return {
+        state: ctx.state,
+        view: this.orderView(ctx.state, 'draft'),
+        note: 'need_details',
+        prompt: 'delivery_details',
+      };
+    }
+
+    // Re-quote: the pin, the kitchen's hours or its fee may have changed
+    // since the draft was shown.
+    const quote = await this.delivery.quote(
+      ctx.userId,
+      ctx.state.restaurant_id,
+    );
+    const blocked = this.blocked(ctx.state, quote);
+    if (blocked || !quote) return blocked ?? this.unreachable(ctx.state);
+
+    // Re-price from the menu: a stale or tampered cart must not set the price.
+    const cart = await this.repriced(ctx.state.cart, ctx.state.restaurant_id);
+    if (!cart.length) {
+      return {
+        state: { ...ctx.state, cart: [], restaurant_id: null, quote: null },
+        view: textView,
+        note: 'cart_emptied',
+      };
+    }
+    const fresh: ConversationState = { ...ctx.state, cart, quote };
+    if (!sameCart(cart, ctx.state.cart)) {
+      return {
+        state: fresh,
+        view: this.orderView(fresh, 'draft'),
+        note: 'cart_changed',
+      };
+    }
+    const money = this.money(fresh);
+    if (money.subtotal < quote.min_order) {
+      return {
+        state: fresh,
+        view: this.orderView(fresh, 'draft'),
+        note: 'below_minimum',
+      };
+    }
+
+    const flags: string[] = [];
+    if (profile.gps_gap_m !== null && profile.gps_gap_m > PIN_GAP_FLAG_M) {
+      flags.push('pin_far_from_gps');
+    }
+    if (profile.mocked) flags.push('mock_location');
+    if (profile.prior_orders === 0) flags.push('first_order');
+
+    const eta = this.eta(quote);
     const orderId = await this.orders.create({
       userId: ctx.userId,
       restaurantId: ctx.state.restaurant_id,
       cart: ctx.state.cart,
       money,
       estimatedDelivery: eta,
+      distanceKm: quote.distance_km,
+      flags,
     });
     for (const line of ctx.state.cart) {
       await this.catalog.setOutcome(ctx.userId, line.menu_item_id, 'ordered');
@@ -391,13 +486,21 @@ export class ActionsService {
     const view: View = {
       type: 'order_confirmation',
       food: null,
-      order: toOrderView(ctx.state.cart, money, orderId, 'placed', eta),
+      order: toOrderView(
+        ctx.state.cart,
+        money,
+        orderId,
+        'placed',
+        eta,
+        quote.min_order,
+      ),
     };
     const state: ConversationState = {
       ...ctx.state,
       phase: 'ORDER_COMPLETED',
       cart: [],
       restaurant_id: null,
+      quote: null,
       order_id: orderId,
       candidates: [],
       cursor: 0,
@@ -410,6 +513,7 @@ export class ActionsService {
       ...ctx.state,
       cart: [],
       restaurant_id: null,
+      quote: null,
       phase: ctx.state.candidates.length ? 'VIEWING_RECOMMENDATION' : 'IDLE',
     };
     return Promise.resolve({ state, view: textView, note: 'cancelled' });
@@ -422,17 +526,63 @@ export class ActionsService {
     return Promise.resolve({ state: ctx.state, view: textView, note });
   }
 
+  /** Cart lines rebuilt from menu_items: unavailable dishes and dishes from
+   *  another kitchen drop out, prices and names come from the DB. */
+  private async repriced(
+    cart: CartLine[],
+    restaurantId: string,
+  ): Promise<CartLine[]> {
+    const menu = new Map(
+      (await this.catalog.menuLines(cart.map((l) => l.menu_item_id)))
+        .filter((m) => m.restaurant_id === restaurantId)
+        .map((m) => [m.id, m]),
+    );
+    return cart.flatMap((line) => {
+      const m = menu.get(line.menu_item_id);
+      if (!m) return [];
+      const qty = Math.min(Math.max(Math.floor(Number(line.qty)) || 1, 1), 20);
+      return [{ ...line, name: m.name, price: m.price, qty }];
+    });
+  }
+
+  /** Why this kitchen can't take the order right now, or null if it can. */
+  private blocked(
+    state: ConversationState,
+    quote: Quote | null,
+  ): ActionResult | null {
+    if (!quote) return this.unreachable(state);
+    if (!quote.in_range) {
+      return { state, view: textView, note: 'out_of_zone' };
+    }
+    if (!quote.open) {
+      return { state, view: textView, note: 'restaurant_closed' };
+    }
+    return null;
+  }
+
+  // No quote means the customer has no pin yet (or the kitchen is gone).
+  private unreachable(state: ConversationState): ActionResult {
+    return {
+      state,
+      view: textView,
+      note: 'need_location',
+      prompt: 'delivery_details',
+    };
+  }
+
   private mergeShown(shown: string[], candidates: Candidate[]): string[] {
     return [
       ...new Set([...shown, ...candidates.map((c) => c.menu_item_id)]),
     ].slice(-50);
   }
 
-  private money(cart: CartLine[]) {
+  // Egyptian menu prices include VAT, so tax defaults to 0; the fee is the
+  // kitchen's own.
+  private money(state: ConversationState) {
     return priceCart(
-      cart,
-      this.num('chat.taxRate', 0.1),
-      this.num('chat.deliveryFee', 2.99),
+      state.cart,
+      this.num('chat.taxRate', 0),
+      state.quote?.delivery_fee ?? 0,
     );
   }
 
@@ -442,8 +592,8 @@ export class ActionsService {
     return { type: 'food_card', food: toFoodView(shown), order: null };
   }
 
-  private eta(): Date {
-    return new Date(Date.now() + this.num('chat.etaMinutes', 35) * 60_000);
+  private eta(quote: Quote | null): Date {
+    return new Date(Date.now() + (quote?.eta_minutes ?? 45) * 60_000);
   }
 
   private orderView(state: ConversationState, status: string): View {
@@ -452,10 +602,11 @@ export class ActionsService {
       food: null,
       order: toOrderView(
         state.cart,
-        this.money(state.cart),
+        this.money(state),
         state.order_id ?? 'draft',
         status,
-        this.eta(),
+        this.eta(state.quote),
+        state.quote?.min_order ?? 0,
       ),
     };
   }

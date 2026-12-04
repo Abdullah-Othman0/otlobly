@@ -4,7 +4,12 @@ import { DeciderService } from './decider.service';
 import { LlmService } from '../llm.service';
 import { CatalogRepo } from '../repos/catalog.repo';
 import { OrderRepo } from '../repos/order.repo';
-import { Candidate, ConversationState, initialState } from './state';
+import {
+  Coverage,
+  DeliveryProfile,
+  DeliveryRepo,
+} from '../repos/delivery.repo';
+import { Candidate, ConversationState, Quote, initialState } from './state';
 
 const offlineLlm = { enabled: false } as unknown as LlmService;
 const decider = new DeciderService(offlineLlm);
@@ -21,7 +26,45 @@ const candidate = (id: string, name: string, price = 20): Candidate => ({
   tags: [],
   score: 50,
   reasons: {},
+  distance_km: 1,
+  delivery_fee: 25,
 });
+
+const okQuote: Quote = {
+  restaurant_name: 'Zawq Kitchen',
+  in_range: true,
+  open: true,
+  distance_km: 2,
+  delivery_fee: 25,
+  min_order: 0,
+  eta_minutes: 30,
+};
+
+const okProfile: DeliveryProfile = {
+  has_location: true,
+  phone: '01001234567',
+  address_line: '12 Road 9',
+  gps_gap_m: 20,
+  mocked: false,
+  prior_orders: 3,
+};
+
+// A customer with a pin, inside a kitchen's range, unless told otherwise.
+const fakeDelivery = (
+  over: {
+    coverage?: Coverage;
+    quote?: Partial<Quote> | null;
+    profile?: Partial<DeliveryProfile>;
+  } = {},
+) =>
+  ({
+    coverage: () => Promise.resolve(over.coverage ?? 'ok'),
+    quote: () =>
+      Promise.resolve(
+        over.quote === null ? null : { ...okQuote, ...over.quote },
+      ),
+    profile: () => Promise.resolve({ ...okProfile, ...over.profile }),
+  }) as unknown as DeliveryRepo;
 
 const viewing = (): ConversationState => ({
   ...initialState(),
@@ -77,15 +120,19 @@ describe('DeciderService rules (no LLM)', () => {
 
 describe('ActionsService transitions', () => {
   const config = new ConfigService({
-    chat: {
-      candidateLimit: 10,
-      taxRate: 0.1,
-      deliveryFee: 2.99,
-      etaMinutes: 35,
-    },
+    chat: { candidateLimit: 10, taxRate: 0 },
   });
   const catalog = {
     rank: () => Promise.resolve([candidate('a', 'Koshari', 12)]),
+    menuLines: (ids: string[]) =>
+      Promise.resolve(
+        ids.map((id) => ({
+          id,
+          name: 'Koshari',
+          price: 12,
+          restaurant_id: 'r1',
+        })),
+      ),
     findByName: () => Promise.resolve(null),
     logRecommendations: () => Promise.resolve(['log1']),
     setOutcome: () => Promise.resolve(),
@@ -93,7 +140,7 @@ describe('ActionsService transitions', () => {
   const orders = {
     create: () => Promise.resolve('order-1'),
   } as unknown as OrderRepo;
-  const actions = new ActionsService(config, catalog, orders);
+  const actions = new ActionsService(config, catalog, orders, fakeDelivery());
 
   it('SHOW_NEXT moves the cursor without re-ranking', async () => {
     const result = await actions.execute('SHOW_NEXT_RECOMMENDATION', {
@@ -123,8 +170,9 @@ describe('ActionsService transitions', () => {
     });
     expect(result.state.phase).toBe('BUILDING_ORDER');
     expect(result.view.type).toBe('order_details');
-    // 12 + 10% tax + 2.99 delivery
-    expect(result.view.order?.total).toBeCloseTo(16.19, 2);
+    // 12 + the kitchen's own 25 EGP fee; menu prices already include VAT
+    expect(result.view.order?.total).toBe(37);
+    expect(result.view.order?.payment_method).toBe('cash');
   });
 
   it('CONFIRM_ORDER places the order and clears the cart', async () => {
@@ -204,7 +252,12 @@ describe('search stops repeating itself', () => {
     logRecommendations: () => Promise.resolve([]),
     setOutcome: () => Promise.resolve(),
   } as unknown as CatalogRepo;
-  const actions = new ActionsService(config, catalog, {} as OrderRepo);
+  const actions = new ActionsService(
+    config,
+    catalog,
+    {} as OrderRepo,
+    fakeDelivery(),
+  );
 
   beforeEach(() => (calls.length = 0));
 
@@ -241,5 +294,179 @@ describe('search stops repeating itself', () => {
     });
     expect(calls.length).toBeGreaterThan(1);
     expect(result.view.food).not.toBeNull();
+  });
+});
+
+describe('delivery rules', () => {
+  const config = new ConfigService({ chat: { candidateLimit: 10 } });
+  let rankCalls = 0;
+  const catalog = {
+    rank: () => {
+      rankCalls += 1;
+      return Promise.resolve([candidate('a', 'Koshari', 60)]);
+    },
+    // The menu says: dish 'a' is Koshari at 60 from r1; 'x' is from r2.
+    menuLines: (ids: string[]) =>
+      Promise.resolve(
+        ids
+          .filter((id) => id === 'a' || id === 'x')
+          .map((id) =>
+            id === 'a'
+              ? { id, name: 'Koshari', price: 60, restaurant_id: 'r1' }
+              : { id, name: 'Other', price: 50, restaurant_id: 'r2' },
+          ),
+      ),
+    findByName: () => Promise.resolve(null),
+    logRecommendations: () => Promise.resolve([]),
+    setOutcome: () => Promise.resolve(),
+  } as unknown as CatalogRepo;
+  const created: { flags: string[]; distanceKm: number }[] = [];
+  const orders = {
+    create: (args: { flags: string[]; distanceKm: number }) => {
+      created.push(args);
+      return Promise.resolve('order-1');
+    },
+  } as unknown as OrderRepo;
+  const make = (delivery: DeliveryRepo) =>
+    new ActionsService(config, catalog, orders, delivery);
+
+  const drafted = (): ConversationState => ({
+    ...viewing(),
+    phase: 'CONFIRMING_ORDER',
+    cart: [
+      {
+        menu_item_id: 'a',
+        name: 'Koshari',
+        price: 60,
+        qty: 1,
+        image_url: '',
+        category: 'Mains',
+      },
+    ],
+    restaurant_id: 'r1',
+    quote: okQuote,
+  });
+
+  beforeEach(() => {
+    rankCalls = 0;
+    created.length = 0;
+  });
+
+  it('asks for a pin before searching, and does not search', async () => {
+    const result = await make(fakeDelivery({ coverage: 'missing' })).execute(
+      'SEARCH_FOOD',
+      { userId: 'u1', state: initialState(), args: { query: 'koshary' } },
+    );
+    expect(result.note).toBe('need_location');
+    expect(result.prompt).toBe('delivery_details');
+    expect(rankCalls).toBe(0);
+  });
+
+  it('says "we do not deliver there" instead of "no results"', async () => {
+    const result = await make(
+      fakeDelivery({ coverage: 'out_of_zone' }),
+    ).execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: initialState(),
+      args: { query: 'koshary' },
+    });
+    expect(result.note).toBe('out_of_zone');
+    expect(result.view.food).toBeNull();
+  });
+
+  it('will not add a dish from a kitchen that cannot reach the pin', async () => {
+    const result = await make(
+      fakeDelivery({ quote: { in_range: false } }),
+    ).execute('ADD_ITEM', { userId: 'u1', state: viewing(), args: {} });
+    expect(result.note).toBe('out_of_zone');
+    expect(result.state.cart).toHaveLength(0);
+  });
+
+  it('will not add a dish from a closed kitchen', async () => {
+    const result = await make(fakeDelivery({ quote: { open: false } })).execute(
+      'ADD_ITEM',
+      { userId: 'u1', state: viewing(), args: {} },
+    );
+    expect(result.note).toBe('restaurant_closed');
+  });
+
+  it('asks for phone and address before placing, and places nothing', async () => {
+    const result = await make(
+      fakeDelivery({ profile: { phone: null } }),
+    ).execute('CONFIRM_ORDER', { userId: 'u1', state: drafted(), args: {} });
+    expect(result.note).toBe('need_details');
+    expect(result.prompt).toBe('delivery_details');
+    expect(created).toHaveLength(0);
+  });
+
+  it('re-checks range at confirm time (the pin may have moved)', async () => {
+    const result = await make(
+      fakeDelivery({ quote: { in_range: false } }),
+    ).execute('CONFIRM_ORDER', { userId: 'u1', state: drafted(), args: {} });
+    expect(result.note).toBe('out_of_zone');
+    expect(created).toHaveLength(0);
+  });
+
+  it('refuses an order under the kitchen minimum', async () => {
+    const result = await make(
+      fakeDelivery({ quote: { min_order: 100 } }),
+    ).execute('CONFIRM_ORDER', { userId: 'u1', state: drafted(), args: {} });
+    expect(result.note).toBe('below_minimum');
+    expect(result.view.order?.min_order).toBe(100);
+    expect(created).toHaveLength(0);
+  });
+
+  it('flags a far pin, fake GPS and a first order for the restaurant', async () => {
+    const result = await make(
+      fakeDelivery({
+        profile: { gps_gap_m: 2500, mocked: true, prior_orders: 0 },
+      }),
+    ).execute('CONFIRM_ORDER', { userId: 'u1', state: drafted(), args: {} });
+    expect(result.view.type).toBe('order_confirmation');
+    expect(created[0].flags).toEqual([
+      'pin_far_from_gps',
+      'mock_location',
+      'first_order',
+    ]);
+    expect(created[0].distanceKm).toBe(2);
+  });
+
+  it('a tampered cart price is replaced by the menu price, not ordered', async () => {
+    const state = drafted();
+    state.cart = [{ ...state.cart[0], price: 0.01, qty: 20 }];
+    const result = await make(fakeDelivery()).execute('CONFIRM_ORDER', {
+      userId: 'u1',
+      state,
+      args: {},
+    });
+    expect(result.note).toBe('cart_changed');
+    expect(result.state.cart[0].price).toBe(60);
+    expect(result.view.order?.subtotal).toBe(1200);
+    expect(created).toHaveLength(0);
+  });
+
+  it('drops dishes from another kitchen or no longer on the menu', async () => {
+    const state = drafted();
+    state.cart = [
+      ...state.cart,
+      { ...state.cart[0], menu_item_id: 'x', name: 'Other' },
+      { ...state.cart[0], menu_item_id: 'gone', name: 'Gone' },
+    ];
+    const result = await make(fakeDelivery()).execute('CONFIRM_ORDER', {
+      userId: 'u1',
+      state,
+      args: {},
+    });
+    expect(result.note).toBe('cart_changed');
+    expect(result.state.cart.map((l) => l.menu_item_id)).toEqual(['a']);
+    expect(created).toHaveLength(0);
+  });
+
+  it('a normal order carries no flags and the fresh delivery fee', async () => {
+    const result = await make(
+      fakeDelivery({ quote: { delivery_fee: 30 } }),
+    ).execute('CONFIRM_ORDER', { userId: 'u1', state: drafted(), args: {} });
+    expect(created[0].flags).toEqual([]);
+    expect(result.view.order?.total).toBe(90);
   });
 });

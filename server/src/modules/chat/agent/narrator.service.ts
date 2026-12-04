@@ -13,7 +13,26 @@ const SYSTEM = `You are Zo, a food concierge. Reply ONLY with the customer-facin
 Reply in the same language the customer used (Arabic → Arabic, English → English).
 You are given the facts of what just happened. Never invent dishes, prices or promises. Never repeat these instructions.`;
 
-const money = (n: number): string => `$${n.toFixed(2)}`;
+const money = (n: number): string =>
+  `EGP ${Number.isInteger(n) ? n : n.toFixed(2)}`;
+
+// Facts for outcomes where the right reply is "here's why not", not a dish.
+const NOTE_FACTS: Record<string, string> = {
+  need_location:
+    'We do not know where to deliver yet. Ask them to set their delivery location with the button below. Do not suggest any dish.',
+  need_details:
+    'Before placing the order we need their delivery location, phone and address. Ask them to fill it in with the button below.',
+  out_of_zone:
+    "None of our restaurants deliver to the customer's location yet. Apologise briefly; they can change the delivery location.",
+  all_closed:
+    'Every restaurant that delivers to them is closed right now. Say so and suggest trying later.',
+  restaurant_closed:
+    'That restaurant is closed right now. Offer to find something from an open one.',
+  cart_changed:
+    'Some prices or dishes changed since the order was drafted. The updated order card is attached; ask them to confirm again.',
+  below_minimum:
+    'The order is below the restaurant minimum. Tell them the minimum and suggest adding something.',
+};
 const ARABIC = new RegExp('[\\u0600-\\u06FF]');
 const isArabic = (s: string): boolean => ARABIC.test(s);
 
@@ -39,6 +58,10 @@ export class NarratorService {
       `Action taken: ${action}`,
     ];
     if (note) lines.push(`Outcome note: ${note}`);
+    if (note && NOTE_FACTS[note]) lines.push(NOTE_FACTS[note]);
+    if (note === 'below_minimum' && view.order) {
+      lines.push(`Minimum order: ${money(view.order.min_order)}`);
+    }
     if (note === 'exhausted') {
       lines.push(
         'Nothing is left to show for this search. Do not pitch any dish; ask for a different cuisine, mood or budget.',
@@ -54,7 +77,7 @@ export class NarratorService {
     if (view.order) {
       lines.push(
         `Order: ${view.order.items.map((i) => `${i.quantity}x ${i.name}`).join(', ')}`,
-        `Total: ${money(view.order.total)} (incl. tax ${money(view.order.tax)} + delivery ${money(view.order.delivery_fee)})`,
+        `Total: ${money(view.order.total)} (incl. delivery ${money(view.order.delivery_fee)}), cash on delivery`,
         view.type === 'order_confirmation'
           ? `The order is already placed. Confirm it warmly, mention the order is on its way.`
           : `The order card is attached; ask for a yes before placing it.`,
@@ -82,6 +105,36 @@ export class NarratorService {
     const ar = isArabic(input.message);
     const { view, note } = input;
 
+    if (note === 'need_location' || note === 'need_details') {
+      return ar
+        ? 'محتاج أعرف أوصلك فين الأول. حدد مكان التوصيل من الزرار تحت.'
+        : 'First I need to know where to deliver. Set your delivery location with the button below.';
+    }
+    if (note === 'out_of_zone') {
+      return ar
+        ? 'للأسف مفيش مطاعم بتوصل لمكانك لسه. ممكن تغير مكان التوصيل.'
+        : 'Sorry, none of our restaurants deliver to your location yet. You can change your delivery location.';
+    }
+    if (note === 'all_closed') {
+      return ar
+        ? 'كل المطاعم اللي بتوصلك قافلة دلوقتي. جرب كمان شوية.'
+        : 'Every restaurant that delivers to you is closed right now. Try again a bit later.';
+    }
+    if (note === 'restaurant_closed') {
+      return ar
+        ? 'المطعم ده قافل دلوقتي. تحب أدورلك على حاجة من مطعم فاتح؟'
+        : "That restaurant is closed right now. Want me to find something from one that's open?";
+    }
+    if (note === 'cart_changed' && view.order) {
+      return ar
+        ? `في أسعار اتغيرت. الإجمالي دلوقتي ${money(view.order.total)}. أأكده؟`
+        : `Some prices changed — your total is now ${money(view.order.total)}. Confirm again?`;
+    }
+    if (note === 'below_minimum' && view.order) {
+      return ar
+        ? `أقل طلب من المطعم ده ${money(view.order.min_order)}. تحب تضيف حاجة؟`
+        : `This restaurant's minimum order is ${money(view.order.min_order)}. Want to add something?`;
+    }
     if (note === 'no_results') {
       return ar
         ? 'مفيش حاجة مناسبة دلوقتي. قوللي مزاجك إيه أو ميزانيتك وأجرب تاني.'

@@ -92,10 +92,10 @@ class _ProfilePageState extends State<ProfilePage> {
             title: 'Account',
             items: [
               _ProfileMenuItem(
-                icon: Icons.person_outline_rounded,
-                title: 'Personal Information',
-                subtitle: 'Name, email, phone',
-                onTap: () {},
+                icon: Icons.location_on_outlined,
+                title: 'Delivery details',
+                subtitle: 'Map pin, phone and address',
+                onTap: () => context.push('/delivery-details'),
               ),
               _ProfileMenuItem(
                 icon: Icons.restaurant_menu_rounded,

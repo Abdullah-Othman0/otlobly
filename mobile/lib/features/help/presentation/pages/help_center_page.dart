@@ -18,72 +18,62 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
   final List<String> _categories = [
     'All',
     'Orders',
-    'Account',
-    'Payments',
     'Delivery',
-    'Restaurants',
+    'Payments',
+    'Account',
   ];
 
+  // Only what the app actually does today. Add an answer when the feature ships.
   final List<FAQItem> _faqs = [
     FAQItem(
       question: 'How do I place an order?',
-      answer: 'Simply chat with Zo! Tell it what you\'re craving (e.g., "I want something spicy") and it will find the best options and place your order.',
+      answer: 'Chat with Zo in Arabic or English. Tell it what you\'re craving ("عايز كشري", "something spicy") and it suggests one dish at a time. Say yes to add it, then confirm the order.',
       category: 'Orders',
     ),
     FAQItem(
-      question: 'Can I modify or cancel my order?',
-      answer: 'You can modify your order within 2 minutes of placing it. After that, the restaurant starts preparing. For cancellations, contact support immediately - we\'ll do our best to stop it before preparation begins.',
-      category: 'Orders',
-    ),
-    FAQItem(
-      question: 'How do I track my order?',
-      answer: 'Once your order is confirmed, tap the "Track Order" button in the chat or go to Order History. You\'ll see real-time updates: preparing, ready for pickup, driver en route, and delivered.',
-      category: 'Orders',
-    ),
-    FAQItem(
-      question: 'What payment methods do you accept?',
-      answer: 'We accept all major credit/debit cards (Visa, Mastercard, Amex), Apple Pay, and Google Pay. Payment is processed securely through Stripe.',
-      category: 'Payments',
-    ),
-    FAQItem(
-      question: 'Is there a minimum order amount?',
-      answer: 'Yes, each restaurant sets its own minimum (usually \$10-\$25). You\'ll see the minimum on the restaurant card and in the cart before checkout.',
-      category: 'Orders',
-    ),
-    FAQItem(
-      question: 'How do delivery fees work?',
-      answer: 'Delivery fees vary by restaurant and distance (typically \$0-\$5). Some restaurants offer free delivery above a certain order amount. The fee is shown before you place your order.',
+      question: 'Why does Zo ask for my location?',
+      answer: 'Restaurants only deliver within a few kilometres. Zo uses your delivery pin to show only kitchens that can reach you and are open right now.',
       category: 'Delivery',
     ),
     FAQItem(
-      question: 'Can I schedule an order for later?',
-      answer: 'Yes! Just tell the AI concierge when you want it delivered (e.g., "Order sushi for 7 PM tonight"). We\'ll time it perfectly.',
+      question: 'How do I change my delivery location?',
+      answer: 'Go to Profile > Delivery details. Move the map so the pin sits on your door and update your phone, building, floor and apartment.',
+      category: 'Delivery',
+    ),
+    FAQItem(
+      question: 'Who delivers my order?',
+      answer: 'The restaurant\'s own rider. They will call the phone number you saved if they can\'t find you, so keep it up to date.',
+      category: 'Delivery',
+    ),
+    FAQItem(
+      question: 'How do delivery fees and minimums work?',
+      answer: 'Each restaurant sets its own delivery fee and minimum order. Both are shown on the order card before you confirm.',
+      category: 'Orders',
+    ),
+    FAQItem(
+      question: 'How do I pay?',
+      answer: 'Cash on delivery. Online payment is coming soon.',
+      category: 'Payments',
+    ),
+    FAQItem(
+      question: 'How do I track my order?',
+      answer: 'Open Order History. The status changes as the restaurant accepts your order, sends it out and delivers it.',
+      category: 'Orders',
+    ),
+    FAQItem(
+      question: 'Can I cancel my order?',
+      answer: 'Contact support as soon as possible. Once the restaurant has started cooking it may not be possible to cancel.',
       category: 'Orders',
     ),
     FAQItem(
       question: 'What if something is wrong with my order?',
-      answer: 'Contact support within 30 minutes of delivery. We\'ll refund or credit you for missing items, wrong orders, or quality issues. Your satisfaction is guaranteed.',
+      answer: 'Contact support with your order number and we will sort it out with the restaurant.',
       category: 'Orders',
     ),
     FAQItem(
-      question: 'How do I update my delivery address?',
-      answer: 'Go to Profile > Addresses to add, edit, or remove addresses. You can set a default address and add delivery instructions for each.',
+      question: 'Which areas do you deliver to?',
+      answer: 'We are piloting in selected Cairo neighbourhoods. If Zo says no restaurant delivers to you yet, we are not in your area yet.',
       category: 'Account',
-    ),
-    FAQItem(
-      question: 'Do you offer group ordering?',
-      answer: 'Yes! Start a group order in the chat and share the link with friends. Everyone adds their items, and you checkout together. Perfect for office lunches.',
-      category: 'Orders',
-    ),
-    FAQItem(
-      question: 'How do I earn loyalty points?',
-      answer: 'You earn 1 point per \$1 spent. Points can be redeemed for discounts: 100 points = \$1 off. Higher tiers (Silver, Gold, Platinum) earn bonus points and perks.',
-      category: 'Account',
-    ),
-    FAQItem(
-      question: 'Can I request a specific driver?',
-      answer: 'We can\'t guarantee specific drivers, but you can rate drivers and add favorites. Highly-rated drivers are prioritized for your future orders.',
-      category: 'Delivery',
     ),
   ];
 

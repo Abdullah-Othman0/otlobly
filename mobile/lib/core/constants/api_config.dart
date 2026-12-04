@@ -11,4 +11,12 @@ class ApiConfig {
   static String get chatSessionMessages => '$base/chat/sessions';
 
   static Uri get health => Uri.parse('$base/health');
+
+  /// Map tiles for the delivery pin. OSM's free tiles are fine for a pilot;
+  /// ponytail: switch to a keyed provider (MapTiler, Stadia) via
+  /// --dart-define=MAP_TILE_URL=... before real traffic — OSM forbids heavy use.
+  static const String mapTileUrl = String.fromEnvironment(
+    'MAP_TILE_URL',
+    defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  );
 }

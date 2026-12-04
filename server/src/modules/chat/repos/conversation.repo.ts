@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DbService } from '../db.service';
+import { DbService } from '../../../db/db.service';
 import { Preferences } from '../agent/decider.service';
 import { ConversationState, ViewType, parseState } from '../agent/state';
 

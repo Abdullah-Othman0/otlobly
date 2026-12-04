@@ -8,6 +8,8 @@ import { UserThrottlerGuard } from './common/guards/user-throttler.guard';
 import configuration from './config/configuration';
 import { AuthModule } from './modules/auth/auth.module';
 import { ChatModule } from './modules/chat/chat.module';
+import { DbModule } from './db/db.module';
+import { TelegramModule } from './modules/telegram/telegram.module';
 
 @Module({
   imports: [
@@ -21,8 +23,10 @@ import { ChatModule } from './modules/chat/chat.module';
         },
       ],
     }),
+    DbModule,
     AuthModule,
     ChatModule,
+    TelegramModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: UserThrottlerGuard }],

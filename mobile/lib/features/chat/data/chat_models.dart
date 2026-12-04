@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../core/utils/money.dart';
+
 enum MessageSender { user, assistant, system }
 
 enum MessageType { text, foodCard, orderDetails, orderConfirmation }
@@ -14,6 +16,10 @@ class ChatMessage extends Equatable {
   final List<FoodItem>? foodItems;
   final OrderSummary? orderSummary;
 
+  /// Set when Zo needs something before it can go on, e.g.
+  /// `delivery_details` → show a "Set delivery location" button.
+  final String? prompt;
+
   const ChatMessage({
     required this.id,
     required this.content,
@@ -23,6 +29,7 @@ class ChatMessage extends Equatable {
     this.foodItem,
     this.foodItems,
     this.orderSummary,
+    this.prompt,
   });
 
   ChatMessage copyWith({
@@ -44,6 +51,7 @@ class ChatMessage extends Equatable {
       foodItem: foodItem ?? this.foodItem,
       foodItems: foodItems ?? this.foodItems,
       orderSummary: orderSummary ?? this.orderSummary,
+      prompt: prompt,
     );
   }
 
@@ -57,6 +65,7 @@ class ChatMessage extends Equatable {
         foodItem,
         foodItems,
         orderSummary,
+        prompt,
       ];
 }
 
@@ -111,7 +120,7 @@ class FoodItem extends Equatable {
     );
   }
 
-  String get formattedPrice => '\$${price.toStringAsFixed(2)}';
+  String get formattedPrice => egp(price);
 
   @override
   List<Object?> get props => [

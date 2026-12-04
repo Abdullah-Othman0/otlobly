@@ -7,6 +7,7 @@ import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/onboarding/presentation/pages/taste_onboarding_page.dart';
 import '../../features/splash/presentation/pages/splash_page.dart';
 import '../../features/chat/presentation/pages/chat_page.dart';
+import '../../features/delivery/delivery_details_page.dart';
 import '../../features/orders/presentation/pages/order_history_page.dart';
 import '../../features/profile/presentation/pages/profile_page.dart';
 import '../../features/notifications/presentation/pages/notifications_page.dart';
@@ -23,6 +24,11 @@ final GoRouter appRouter = GoRouter(
   navigatorKey: rootNavigatorKey,
   initialLocation: '/splash',
   routes: [
+    GoRoute(
+      path: '/delivery-details',
+      name: 'delivery-details',
+      builder: (context, state) => const DeliveryDetailsPage(),
+    ),
     GoRoute(
       path: '/splash',
       name: 'splash',

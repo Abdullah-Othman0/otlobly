@@ -14,64 +14,9 @@ class NotificationsPage extends StatefulWidget {
 }
 
 class _NotificationsPageState extends State<NotificationsPage> {
-  final List<models.AppNotification> _notifications = [
-    models.AppNotification(
-      id: '1',
-      title: 'Order Delivered',
-      body: 'Your order from Sakura Sushi has been delivered. Enjoy your meal!',
-      type: 'order_delivered',
-      isRead: false,
-      createdAt: DateTime.now().subtract(const Duration(minutes: 30)),
-    ),
-    models.AppNotification(
-      id: '2',
-      title: 'Order Out for Delivery',
-      body: 'Your order from Nonna\'s Trattoria is on the way. Track it in real-time.',
-      type: 'out_for_delivery',
-      isRead: false,
-      createdAt: DateTime.now().subtract(const Duration(hours: 2)),
-    ),
-    models.AppNotification(
-      id: '3',
-      title: 'Order Confirmed',
-      body: 'Your order #ORD-7X9K2M has been confirmed. Estimated delivery: 45 min.',
-      type: 'order_confirmed',
-      isRead: true,
-      createdAt: DateTime.now().subtract(const Duration(days: 1)),
-    ),
-    models.AppNotification(
-      id: '4',
-      title: 'New Restaurant Alert',
-      body: 'Bangkok Street just opened in your area! Try their famous Pad Thai.',
-      type: 'new_restaurant',
-      isRead: true,
-      createdAt: DateTime.now().subtract(const Duration(days: 2)),
-    ),
-    models.AppNotification(
-      id: '5',
-      title: 'Special Offer',
-      body: 'Get 20% off your next order from Green Garden. Use code VEGAN20.',
-      type: 'promo',
-      isRead: true,
-      createdAt: DateTime.now().subtract(const Duration(days: 3)),
-    ),
-    models.AppNotification(
-      id: '6',
-      title: 'Delivery Update',
-      body: 'Your driver is approaching. Please be ready to receive your order.',
-      type: 'driver_arriving',
-      isRead: true,
-      createdAt: DateTime.now().subtract(const Duration(days: 5)),
-    ),
-    models.AppNotification(
-      id: '7',
-      title: 'Loyalty Points Earned',
-      body: 'You earned 104 points from your last order. Total: 1,247 points!',
-      type: 'loyalty',
-      isRead: true,
-      createdAt: DateTime.now().subtract(const Duration(days: 7)),
-    ),
-  ];
+  // ponytail: no notification feed yet — order status lives in Order History.
+  // Fill this from a notifications table once push messages exist.
+  final List<models.AppNotification> _notifications = [];
 
   @override
   Widget build(BuildContext context) {

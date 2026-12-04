@@ -9,6 +9,8 @@ import { LlmService } from './llm.service';
 import { CatalogRepo } from './repos/catalog.repo';
 import { ConversationRepo } from './repos/conversation.repo';
 import { OrderRepo } from './repos/order.repo';
+import { DeliveryRepo } from './repos/delivery.repo';
+import { TelegramService } from '../telegram/telegram.service';
 
 const offlineLlm = { enabled: false } as unknown as LlmService;
 
@@ -24,9 +26,38 @@ const candidate = (id: string, name: string): Candidate => ({
   tags: [],
   score: 50,
   reasons: {},
+  distance_km: 1,
+  delivery_fee: 25,
 });
 
-function harness(opts: { owns: boolean; state?: ConversationState }) {
+const delivery = {
+  coverage: () => Promise.resolve('ok'),
+  quote: () =>
+    Promise.resolve({
+      restaurant_name: 'Zawq Kitchen',
+      in_range: true,
+      open: true,
+      distance_km: 2,
+      delivery_fee: 25,
+      min_order: 0,
+      eta_minutes: 30,
+    }),
+  profile: () =>
+    Promise.resolve({
+      has_location: true,
+      phone: '01001234567',
+      address_line: '12 Road 9',
+      gps_gap_m: 10,
+      mocked: false,
+      prior_orders: 1,
+    }),
+} as unknown as DeliveryRepo;
+
+function harness(opts: {
+  owns: boolean;
+  state?: ConversationState;
+  delivery?: DeliveryRepo;
+}) {
   const writes: string[] = [];
   let saved: ConversationState = opts.state ?? initialState();
   let rankCalls = 0;
@@ -60,6 +91,15 @@ function harness(opts: { owns: boolean; state?: ConversationState }) {
         candidate('b', 'Kofta'),
       ]);
     },
+    menuLines: (ids: string[]) =>
+      Promise.resolve(
+        ids.map((id) => ({
+          id,
+          name: id === 'a' ? 'Koshari' : 'Kofta',
+          price: 20,
+          restaurant_id: 'r1',
+        })),
+      ),
     findByName: () => Promise.resolve(null),
     logRecommendations: () => Promise.resolve(['log1']),
     setOutcome: () => Promise.resolve(),
@@ -70,25 +110,30 @@ function harness(opts: { owns: boolean; state?: ConversationState }) {
   } as unknown as OrderRepo;
 
   const config = new ConfigService({
-    chat: {
-      candidateLimit: 10,
-      taxRate: 0.1,
-      deliveryFee: 2.99,
-      etaMinutes: 35,
-    },
+    chat: { candidateLimit: 10, taxRate: 0 },
   });
+
+  const alerted: string[] = [];
+  const telegram = {
+    orderPlaced: (id: string) => {
+      alerted.push(id);
+      return Promise.resolve();
+    },
+  } as unknown as TelegramService;
 
   const service = new ChatService(
     config,
     conversation,
     new DeciderService(offlineLlm),
-    new ActionsService(config, catalog, orders),
+    new ActionsService(config, catalog, orders, opts.delivery ?? delivery),
     new NarratorService(offlineLlm),
+    telegram,
   );
 
   return {
     service,
     writes,
+    alerted,
     state: () => saved,
     rankCalls: () => rankCalls,
   };
@@ -173,8 +218,8 @@ describe('ChatService.send', () => {
     });
 
     expect(res.order?.items[0].quantity).toBe(3);
-    // 3 x 20 = 60, +10% tax, +2.99 delivery
-    expect(res.order?.total).toBeCloseTo(68.99, 2);
+    // 3 x 20 = 60 + the kitchen's 25 EGP delivery fee
+    expect(res.order?.total).toBe(85);
     expect(res.message).toBe('');
     expect(h.writes.filter((w) => w === 'chat_messages').length).toBe(before);
   });
@@ -207,5 +252,25 @@ describe('ChatService.send', () => {
     expect(placed.type).toBe('order_confirmation');
     expect(placed.order?.order_id).toBe('order-1');
     expect(h.rankCalls()).toBe(1);
+    expect(h.alerted).toEqual(['order-1']);
+  });
+
+  it('asks the app for a delivery pin and alerts nobody', async () => {
+    const h = harness({
+      owns: true,
+      delivery: {
+        ...delivery,
+        coverage: () => Promise.resolve('missing'),
+      } as unknown as DeliveryRepo,
+    });
+    const res = await h.service.send({
+      userId: 'u1',
+      sessionId: 's1',
+      content: 'عايز كشري',
+    });
+    expect(res.prompt).toBe('delivery_details');
+    expect(res.food).toBeNull();
+    expect(res.message).toContain('مكان التوصيل');
+    expect(h.alerted).toHaveLength(0);
   });
 });
