@@ -286,6 +286,23 @@ describe('search stops repeating itself', () => {
     expect(result.view.food?.name).toBe('Spicy Kofta');
   });
 
+  it('remembers only the dish on screen, not every fetched candidate', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: initialState(),
+      args: { query: 'anything' },
+    });
+    expect(result.state.candidates.length).toBe(2);
+    expect(result.state.shown).toEqual(['a']);
+
+    const next = await actions.execute('SHOW_NEXT_RECOMMENDATION', {
+      userId: 'u1',
+      state: result.state,
+      args: {},
+    });
+    expect(next.state.shown).toEqual(['a', 'b']);
+  });
+
   it('loosens the filter instead of coming back empty', async () => {
     const result = await actions.execute('SEARCH_FOOD', {
       userId: 'u1',

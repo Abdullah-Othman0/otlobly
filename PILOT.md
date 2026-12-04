@@ -91,6 +91,28 @@ Map tiles default to OpenStreetMap, fine for a friends pilot. Before public
 launch switch to a keyed tile provider (MapTiler/Stadia free tier):
 `--dart-define=MAP_TILE_URL=https://.../{z}/{x}/{y}.png?key=...`
 
+## 6b. Test the whole stack on your PC (no production data touched)
+
+1. Local Supabase (Docker running): in any empty folder `npx supabase init`,
+   then `npx supabase start`. It prints `DB_URL`, `API_URL` and a
+   `PUBLISHABLE_KEY` (local demo values, not secrets).
+2. Load the schema into the `supabase_db_*` container, in order:
+   `schema.sql`, `003_conversation_state.sql`, `004_pilot.sql`,
+   `seed/demo_restaurants.sql` (e.g. `docker exec -i supabase_db_<name> psql -U postgres < supabase/schema.sql`).
+3. Server: `DATABASE_URL=<DB_URL> SUPABASE_URL=<API_URL> TELEGRAM_WEBHOOK_SECRET=local npm run start:dev`
+   (leave `SUPABASE_JWT_SECRET` empty — local auth signs ES256, verified via JWKS).
+4. App on the Android emulator (`10.0.2.2` = your PC):
+   ```bash
+   flutter run --dart-define=SUPABASE_URL=http://10.0.2.2:54321 --dart-define=SUPABASE_KEY=<PUBLISHABLE_KEY> --dart-define=API_BASE=http://10.0.2.2:3000/api/v1
+   ```
+5. Emulator GPS to Maadi: `adb emu geo fix 31.2570 29.9600` (longitude first).
+   Demo hours are real, so late at night everything is "closed" — to test
+   anyway: `update restaurants set opens_at='00:00', closes_at='00:00' where is_demo;`
+6. Act as a restaurant without Telegram: set `restaurants.telegram_chat_id='1001'`,
+   then POST to `/api/v1/telegram/webhook` with header
+   `X-Telegram-Bot-Api-Secret-Token: local` and body
+   `{"callback_query":{"id":"x","data":"s:<order-uuid>:confirmed","message":{"message_id":1,"chat":{"id":1001}}}}`.
+
 ## 7. Before public launch
 
 - [ ] Production DB has no demo rows: `select count(*) from restaurants where is_demo;` → 0

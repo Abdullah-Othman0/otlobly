@@ -293,11 +293,22 @@ class ChatBubble extends StatelessWidget {
               // Every charge visible before the button, never after it.
               _priceRow(context, 'Subtotal', order.subtotal),
               const SizedBox(height: 4),
-              _priceRow(context, 'Tax', order.tax),
-              const SizedBox(height: 4),
+              // Egyptian menu prices include VAT; a "Tax EGP 0" row is noise.
+              if (order.tax > 0) ...[
+                _priceRow(context, 'Tax', order.tax),
+                const SizedBox(height: 4),
+              ],
               _priceRow(context, 'Delivery', order.deliveryFee),
               const SizedBox(height: 8),
               _priceRow(context, 'Total', order.total, emphasize: true),
+              // Say it before the tap, not after a refusal.
+              if (editable && order.subtotal < order.minOrder) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Minimum order ${egp(order.minOrder)} — add ${egp(order.minOrder - order.subtotal)} more',
+                  style: theme.textTheme.bodySmall?.copyWith(color: c.error),
+                ),
+              ],
               if (order.estimatedDelivery != null) ...[
                 const SizedBox(height: 10),
                 Row(
@@ -305,9 +316,8 @@ class ChatBubble extends StatelessWidget {
                     Icon(Icons.schedule_rounded, size: 14, color: c.onSurfaceVariant),
                     const SizedBox(width: 6),
                     Text(
-                      confirmed
-                          ? 'Arriving around ${DateFormat('HH:mm').format(order.estimatedDelivery!)}'
-                          : 'Ready around ${DateFormat('HH:mm').format(order.estimatedDelivery!)}',
+                      // Every order is delivered by the restaurant's rider.
+                      'Arriving around ${DateFormat('HH:mm').format(order.estimatedDelivery!)}',
                       style: theme.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
                     ),
                   ],
@@ -355,9 +365,9 @@ class ChatBubble extends StatelessWidget {
               ],
               if (confirmed && onViewOrders != null) ...[
                 const SizedBox(height: 12),
+                // No fixed height: the theme's button padding clipped the label.
                 SizedBox(
                   width: double.infinity,
-                  height: 44,
                   child: OutlinedButton(
                     onPressed: onViewOrders,
                     style: OutlinedButton.styleFrom(

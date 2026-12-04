@@ -176,6 +176,9 @@ class OrderSummary extends Equatable {
   final String status;
   final DateTime? estimatedDelivery;
 
+  /// The restaurant's minimum subtotal; shown on the card while below it.
+  final double minOrder;
+
   const OrderSummary({
     required this.orderId,
     required this.items,
@@ -185,6 +188,7 @@ class OrderSummary extends Equatable {
     required this.total,
     this.status = 'pending',
     this.estimatedDelivery,
+    this.minOrder = 0,
   });
 
   OrderSummary copyWith({
@@ -206,6 +210,7 @@ class OrderSummary extends Equatable {
       total: total ?? this.total,
       status: status ?? this.status,
       estimatedDelivery: estimatedDelivery ?? this.estimatedDelivery,
+      minOrder: minOrder,
     );
   }
 
@@ -219,6 +224,7 @@ class OrderSummary extends Equatable {
         total,
         status,
         estimatedDelivery,
+        minOrder,
       ];
 }
 

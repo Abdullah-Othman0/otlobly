@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/supabase_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/cubit/auth_cubit.dart';
+import '../../../onboarding/presentation/pages/onboarding_page.dart';
 import '../../../onboarding/presentation/pages/taste_onboarding_page.dart';
 
 class SplashPage extends StatefulWidget {
@@ -60,7 +61,10 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
       if (!mounted) return;
       context.go(tasteDone ? '/chat' : '/taste-onboarding');
     } else {
-      context.go('/onboarding');
+      final prefs = await SharedPreferences.getInstance();
+      final introSeen = prefs.getBool(OnboardingPage.seenKey) ?? false;
+      if (!mounted) return;
+      context.go(introSeen ? '/login' : '/onboarding');
     }
   }
 

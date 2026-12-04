@@ -193,7 +193,9 @@ export class ActionsService {
       query: ctx.args.query ?? ctx.state.query,
       candidates,
       cursor: 0,
-      shown: this.mergeShown(ctx.state.shown, candidates),
+      // Only the dish on screen counts as seen; the other fetched candidates
+      // were never displayed and must stay findable by a later search.
+      shown: this.mergeShown(ctx.state.shown, candidates.slice(0, 1)),
     };
     return { state, view: this.foodView(state), logIds };
   }
@@ -228,6 +230,9 @@ export class ActionsService {
         ...ctx.state,
         phase: 'VIEWING_RECOMMENDATION',
         cursor: ctx.state.cursor + 1,
+        shown: this.mergeShown(ctx.state.shown, [
+          ctx.state.candidates[ctx.state.cursor + 1],
+        ]),
       };
       return { state, view: this.foodView(state) };
     }
@@ -258,7 +263,7 @@ export class ActionsService {
       phase: 'VIEWING_RECOMMENDATION',
       candidates,
       cursor: ctx.state.cursor + 1,
-      shown: this.mergeShown(ctx.state.shown, fresh),
+      shown: this.mergeShown(ctx.state.shown, fresh.slice(0, 1)),
     };
     return { state, view: this.foodView(state), logIds };
   }

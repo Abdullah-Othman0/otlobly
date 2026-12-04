@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/constants/supabase_config.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../auth/cubit/auth_cubit.dart';
 import '../../../settings/cubit/theme_cubit.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -14,6 +17,17 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  User? get _currentUser =>
+      SupabaseConfig.isConfigured ? Supabase.instance.client.auth.currentUser : null;
+
+  /// Sign-up stores the full name in user metadata; fall back to the email.
+  String get _displayName {
+    final u = _currentUser;
+    final name = u?.userMetadata?['full_name'] as String?;
+    if (name != null && name.trim().isNotEmpty) return name.trim();
+    return u?.email?.split('@').first ?? 'Guest';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -52,7 +66,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   radius: 30,
                   backgroundColor: c.primaryContainer,
                   child: Text(
-                    'Z',
+                    _displayName.isEmpty ? 'Z' : _displayName[0].toUpperCase(),
                     style: theme.textTheme.titleLarge?.copyWith(
                       color: c.primary,
                       fontWeight: FontWeight.w500,
@@ -65,7 +79,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'zawq User',
+                        _displayName,
                         style: theme.textTheme.titleLarge?.copyWith(
                           color: c.onBackground,
                           fontWeight: FontWeight.w500,
@@ -73,7 +87,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Food Explorer',
+                        _currentUser?.email ?? '',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: c.secondary,
                           fontWeight: FontWeight.w500,
@@ -139,7 +153,10 @@ class _ProfilePageState extends State<ProfilePage> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton(
-              onPressed: () {},
+              onPressed: () async {
+                await context.read<AuthCubit>().signOut();
+                if (context.mounted) context.go('/login');
+              },
               style: OutlinedButton.styleFrom(
                 foregroundColor: c.error,
                 side: BorderSide(color: c.error.withValues(alpha: 0.3), width: 1),
