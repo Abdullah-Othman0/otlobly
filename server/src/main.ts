@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
+import { TelegramService } from './modules/telegram/telegram.service';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
@@ -15,7 +16,10 @@ async function bootstrap() {
     credentials: true,
   });
   app.setGlobalPrefix('api/v1');
-  app.useGlobalFilters(new HttpExceptionFilter());
+  const telegram = app.get(TelegramService);
+  app.useGlobalFilters(
+    new HttpExceptionFilter((msg) => void telegram.alert(msg)),
+  );
   app.useGlobalInterceptors(new TransformInterceptor());
 
   const port = configService.get<number>('port') ?? 3000;

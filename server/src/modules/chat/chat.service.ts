@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ActionsService } from './agent/actions.service';
+import { TelegramService } from '../telegram/telegram.service';
+import { ActionsService, Prompt } from './agent/actions.service';
 import {
   Decision,
   DecisionArgs,
@@ -34,6 +35,8 @@ export interface SendMessageResult {
   action: Action;
   food: FoodView | null;
   order: OrderView | null;
+  /** The app must collect something (delivery pin, phone) before going on. */
+  prompt: Prompt | null;
   /** Kept for the pre-agent mobile build; same shape as before. */
   candidates: CandidateResult[];
   log_ids: string[];
@@ -48,6 +51,7 @@ export class ChatService {
     private readonly decider: DeciderService,
     private readonly actions: ActionsService,
     private readonly narrator: NarratorService,
+    private readonly telegram: TelegramService,
   ) {}
 
   async send(args: SendArgs): Promise<SendMessageResult> {
@@ -96,8 +100,17 @@ export class ChatService {
         role: 'assistant',
         content: message,
         type: result.view.type,
-        payload: this.payload(result.view.food, result.view.order),
+        payload: this.payload(
+          result.view.food,
+          result.view.order,
+          result.prompt,
+        ),
       });
+    }
+
+    // Fire and forget: the customer's confirmation must not wait on Telegram.
+    if (result.view.type === 'order_confirmation' && result.view.order) {
+      void this.telegram.orderPlaced(result.view.order.order_id);
     }
 
     return {
@@ -107,6 +120,7 @@ export class ChatService {
       action: decision.action,
       food: result.view.food,
       order: result.view.order,
+      prompt: result.prompt ?? null,
       candidates: result.state.candidates.slice(0, 3).map((c) => ({
         id: c.menu_item_id,
         name: c.name,
@@ -138,12 +152,16 @@ export class ChatService {
     return this.decider.decide({ message: args.content, state, history });
   }
 
+  // The prompt is stored with the message so reopening the chat still shows
+  // the "set delivery location" button.
   private payload(
     food: FoodView | null,
     order: OrderView | null,
+    prompt?: Prompt,
   ): Record<string, unknown> | null {
-    if (food) return { food };
-    if (order) return { order };
-    return null;
+    const extra = prompt ? { prompt } : {};
+    if (food) return { food, ...extra };
+    if (order) return { order, ...extra };
+    return prompt ? extra : null;
   }
 }

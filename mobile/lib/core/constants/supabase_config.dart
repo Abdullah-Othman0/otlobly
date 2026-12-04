@@ -1,6 +1,13 @@
 class SupabaseConfig {
-  static const String url = 'https://knrungpdpcabluwhktta.supabase.co';
-  static const String publishableKey = 'sb_publishable__foxZS72bnlyJMHZgybdVw_tjf0oT5t';
+  // Override for staging/local: --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_KEY=...
+  static const String url = String.fromEnvironment(
+    'SUPABASE_URL',
+    defaultValue: 'https://knrungpdpcabluwhktta.supabase.co',
+  );
+  static const String publishableKey = String.fromEnvironment(
+    'SUPABASE_KEY',
+    defaultValue: 'sb_publishable__foxZS72bnlyJMHZgybdVw_tjf0oT5t',
+  );
 
   static bool get isConfigured =>
       !url.contains('YOUR_SUPABASE_PROJECT_ID') &&

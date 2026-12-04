@@ -40,6 +40,19 @@ export interface Candidate {
   tags: string[];
   score: number;
   reasons: Record<string, number>;
+  distance_km: number | null;
+  delivery_fee: number;
+}
+
+/** What delivering this order costs and takes, from the customer's pin. */
+export interface Quote {
+  restaurant_name: string;
+  in_range: boolean;
+  open: boolean;
+  distance_km: number;
+  delivery_fee: number;
+  min_order: number;
+  eta_minutes: number;
 }
 
 export interface CartLine {
@@ -59,6 +72,8 @@ export interface ConversationState {
   shown: string[];
   cart: CartLine[];
   restaurant_id: string | null;
+  /** Set when the first dish goes into the cart; re-checked at confirm. */
+  quote: Quote | null;
   order_id: string | null;
 }
 
@@ -91,6 +106,8 @@ export interface OrderView {
   tax: number;
   delivery_fee: number;
   total: number;
+  min_order: number;
+  payment_method: 'cash';
   status: string;
   estimated_delivery: string | null;
 }
@@ -112,6 +129,7 @@ export const initialState = (): ConversationState => ({
   shown: [],
   cart: [],
   restaurant_id: null,
+  quote: null,
   order_id: null,
 });
 
@@ -131,6 +149,7 @@ export function parseState(raw: unknown): ConversationState {
     shown: Array.isArray(r.shown) ? r.shown.map((v) => String(v)) : [],
     cart: Array.isArray(r.cart) ? (r.cart as CartLine[]) : [],
     restaurant_id: typeof r.restaurant_id === 'string' ? r.restaurant_id : null,
+    quote: r.quote && typeof r.quote === 'object' ? (r.quote as Quote) : null,
     order_id: typeof r.order_id === 'string' ? r.order_id : null,
   };
 }
@@ -187,6 +206,7 @@ export function toOrderView(
   orderId: string,
   status: string,
   estimatedDelivery: Date | null = null,
+  minOrder = 0,
 ): OrderView {
   return {
     order_id: orderId,
@@ -199,6 +219,8 @@ export function toOrderView(
       category: line.category,
     })),
     ...money,
+    min_order: minOrder,
+    payment_method: 'cash',
     status,
     estimated_delivery: estimatedDelivery?.toISOString() ?? null,
   };

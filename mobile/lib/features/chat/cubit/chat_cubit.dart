@@ -99,6 +99,7 @@ class ChatCubit extends Cubit<ChatState> {
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
+    _lastTurn = (text: trimmed, action: action, args: args);
 
     final session = state.activeSession ??
         await _chatRepository.createSession(_titleFrom(trimmed));
@@ -164,6 +165,16 @@ class ChatCubit extends Cubit<ChatState> {
 
   Future<void> confirmOrder() =>
       sendMessage('Place it', action: 'CONFIRM_ORDER');
+
+  // The turn Zo could not finish (e.g. it needed a delivery pin). Re-sent once
+  // the customer has saved their delivery details.
+  ({String text, String? action, Map<String, dynamic>? args})? _lastTurn;
+
+  Future<void> retryLast() async {
+    final turn = _lastTurn;
+    if (turn == null) return;
+    await sendMessage(turn.text, action: turn.action, args: turn.args);
+  }
 
   /// Stepper on the order card. The card updates on the tap; the server
   /// reprices in the background and its numbers win.
@@ -275,6 +286,7 @@ class ChatCubit extends Cubit<ChatState> {
       timestamp: DateTime.now(),
       foodItem: response.food,
       orderSummary: response.order,
+      prompt: response.prompt,
     );
 
     final step = _stepFrom(response.phase);

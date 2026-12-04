@@ -157,9 +157,10 @@ class _TasteOnboardingPageState extends State<TasteOnboardingPage> {
             Wrap(
               spacing: 8,
               children: [
-                for (final b in ['15', '25', '40'])
+                // EGP: the ranker compares this against menu prices.
+                for (final b in ['150', '300', '500'])
                   ChoiceChip(
-                    label: Text('Under \$$b'),
+                    label: Text('Under EGP $b'),
                     selected: _budget == b,
                     onSelected: (_) => setState(() => _budget = b),
                   ),

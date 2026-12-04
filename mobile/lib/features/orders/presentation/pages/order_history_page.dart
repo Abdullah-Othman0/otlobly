@@ -16,7 +16,18 @@ class OrderHistoryPage extends StatefulWidget {
 }
 
 class _OrderHistoryPageState extends State<OrderHistoryPage> {
-  late final Future<List<Order>> _ordersFuture = sl<ChatRepository>().getOrders();
+  // Not final: pull-to-refresh swaps it so status changes the restaurant made
+  // on Telegram ("On the way") show up without leaving the page.
+  late Future<List<Order>> _ordersFuture = sl<ChatRepository>().getOrders();
+
+  Future<void> _refresh() async {
+    final next = sl<ChatRepository>().getOrders();
+    // Block body: an arrow would return the Future and setState rejects that.
+    setState(() {
+      _ordersFuture = next;
+    });
+    await next;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +60,10 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
           }
           final orders = snapshot.data ?? const <Order>[];
           if (orders.isEmpty) return _buildEmptyState();
-          return ListView.builder(
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
             itemCount: orders.length,
             itemBuilder: (context, index) {
@@ -61,6 +75,7 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
                   .fadeIn(duration: 350.ms)
                   .slideY(begin: 0.12, end: 0);
             },
+            ),
           );
         },
       ),

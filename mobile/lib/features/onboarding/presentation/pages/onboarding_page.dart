@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
 
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key});
+
+  static const seenKey = 'intro_seen';
 
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
@@ -28,8 +32,14 @@ class _OnboardingPageState extends State<OnboardingPage> {
         curve: Curves.easeOutCubic,
       );
     } else {
-      context.go('/login');
+      _done();
     }
+  }
+
+  // First launch only: once seen (finished or skipped), splash goes to login.
+  Future<void> _done() async {
+    await sl<SharedPreferences>().setBool(OnboardingPage.seenKey, true);
+    if (mounted) context.go('/login');
   }
 
   @override
@@ -68,7 +78,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: TextButton(
-                  onPressed: () => context.go('/login'),
+                  onPressed: _done,
                   child: Text(
                     'Skip',
                     style: theme.textTheme.bodyMedium?.copyWith(

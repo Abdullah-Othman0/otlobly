@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../core/utils/money.dart';
+
 class Restaurant extends Equatable {
   final String id;
   final String name;
@@ -39,8 +41,8 @@ class Restaurant extends Equatable {
 
   String get formattedRating => rating.toStringAsFixed(1);
   String get formattedDeliveryTime => '${deliveryTimeMinutes.toInt()} min';
-  String get formattedDeliveryFee => deliveryFee == 0 ? 'Free' : '\$${deliveryFee.toStringAsFixed(2)}';
-  String get formattedMinimumOrder => '\$${minimumOrder.toStringAsFixed(2)}';
+  String get formattedDeliveryFee => deliveryFee == 0 ? 'Free' : egp(deliveryFee);
+  String get formattedMinimumOrder => egp(minimumOrder);
 
   @override
   List<Object?> get props => [
@@ -125,7 +127,7 @@ class FoodItem extends Equatable {
     this.metadata = const {},
   });
 
-  String get formattedPrice => '\$${price.toStringAsFixed(2)}';
+  String get formattedPrice => egp(price);
 
   @override
   List<Object?> get props => [

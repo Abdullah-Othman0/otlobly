@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/money.dart';
 import '../../../../shared/models/app_models.dart';
 
 class OrderCard extends StatelessWidget {
@@ -109,7 +110,7 @@ class OrderCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '\$${item.totalPrice.toStringAsFixed(2)}',
+                          egp(item.totalPrice),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: c.onBackground,
                             fontWeight: FontWeight.w500,
@@ -135,7 +136,7 @@ class OrderCard extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                '\$${order.total.toStringAsFixed(2)}',
+                egp(order.total),
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: c.onBackground,
                   fontWeight: FontWeight.w500,
@@ -148,11 +149,12 @@ class OrderCard extends StatelessWidget {
     );
   }
 
+  // orders.status as the restaurant moves it from Telegram.
   static Color _getStatusColor(AppColors c, String status) {
     switch (status) {
-      case 'delivered':
+      case 'completed':
         return c.primary;
-      case 'preparing':
+      case 'confirmed':
       case 'out_for_delivery':
         return c.secondary;
       case 'cancelled':
@@ -164,12 +166,14 @@ class OrderCard extends StatelessWidget {
 
   static String _getStatusText(String status) {
     switch (status) {
-      case 'delivered':
-        return 'Delivered';
-      case 'preparing':
+      case 'placed':
+        return 'Waiting for restaurant';
+      case 'confirmed':
         return 'Preparing';
       case 'out_for_delivery':
         return 'On the way';
+      case 'completed':
+        return 'Delivered';
       case 'cancelled':
         return 'Cancelled';
       default:

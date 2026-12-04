@@ -46,7 +46,8 @@ class SupabaseChatService {
         .from('chat_messages')
         .select()
         .eq('user_id', userId)
-        .order('created_at');
+        // postgrest-dart defaults to DESCENDING; a chat reads oldest first.
+        .order('created_at', ascending: true);
 
     if ((rows as List).isEmpty) return _welcomeMessages();
     return rows.map((r) => _messageFromRow(r)).toList();
@@ -123,6 +124,7 @@ class SupabaseChatService {
       order: order,
       // messages already persisted by the server
       alreadySaved: true,
+      prompt: data['prompt'] as String?,
     );
   }
 
@@ -226,7 +228,8 @@ class SupabaseChatService {
         .from('chat_messages')
         .select()
         .eq('session_id', sessionId)
-        .order('created_at');
+        // postgrest-dart defaults to DESCENDING; a chat reads oldest first.
+        .order('created_at', ascending: true);
 
     return (rows as List).map((r) => _messageFromRow(r)).toList();
   }
@@ -267,7 +270,7 @@ class SupabaseChatService {
         .order('created_at', ascending: false);
 
     return (rows as List).map((r) {
-      final createdAt = DateTime.parse(r['created_at'] as String);
+      final createdAt = DateTime.parse(r['created_at'] as String).toLocal();
       final restaurantName =
           (r['restaurants'] is Map ? r['restaurants']['name'] as String? : null) ??
               'Zawq';
@@ -276,8 +279,9 @@ class SupabaseChatService {
         orderId: (r['id'] as String).substring(0, 8).toUpperCase(),
         restaurantId: r['restaurant_id']?.toString() ?? '',
         restaurantName: restaurantName,
-        restaurantImageUrl:
-            'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=400',
+        // No restaurant photos yet; the card falls back to an icon. A stock
+        // sushi photo on a koshary order was worse than nothing.
+        restaurantImageUrl: '',
         items: (r['order_items'] as List)
             .map(
               (i) => app.OrderItem(
@@ -303,10 +307,10 @@ class SupabaseChatService {
         status: r['status'] as String,
         createdAt: createdAt,
         estimatedDelivery: r['estimated_delivery'] != null
-            ? DateTime.parse(r['estimated_delivery'] as String)
+            ? DateTime.parse(r['estimated_delivery'] as String).toLocal()
             : createdAt,
-        deliveryAddress: '',
-        paymentMethod: 'Card',
+        deliveryAddress: r['address_line'] as String? ?? '',
+        paymentMethod: 'Cash',
       );
     }).toList();
   }
@@ -322,7 +326,7 @@ class SupabaseChatService {
         ),
         ChatMessage(
           id: uuid.v4(),
-          content: 'Try: "I want something spicy" or "burger under 20".',
+          content: 'Try: "I want something spicy", "burger under 300" or "عايز كشري".',
           sender: MessageSender.assistant,
           type: MessageType.text,
           timestamp: DateTime.now(),
@@ -335,13 +339,16 @@ class SupabaseChatService {
       content: row['content'] as String,
       sender: _parseSender(row['role'] as String),
       type: _parseType(row['type'] as String? ?? 'text'),
-      timestamp: DateTime.parse(row['created_at'] as String),
+      // Postgres sends UTC; without toLocal() history shows 02:31 for a
+      // message sent at 04:31 Cairo time.
+      timestamp: DateTime.parse(row['created_at'] as String).toLocal(),
       foodItem: row['payload']?['food'] != null
           ? _foodItemFromPayload(Map<String, dynamic>.from(row['payload']['food'] as Map))
           : null,
       orderSummary: row['payload']?['order'] != null
           ? _orderSummaryFromPayload(Map<String, dynamic>.from(row['payload']['order'] as Map))
           : null,
+      prompt: row['payload']?['prompt'] as String?,
     );
   }
 
@@ -368,6 +375,7 @@ class SupabaseChatService {
       tax: (payload['tax'] as num).toDouble(),
       deliveryFee: (payload['delivery_fee'] as num).toDouble(),
       total: (payload['total'] as num).toDouble(),
+      minOrder: (payload['min_order'] as num?)?.toDouble() ?? 0,
       status: payload['status'] as String? ?? 'pending',
       estimatedDelivery: payload['estimated_delivery'] != null
           ? DateTime.tryParse(payload['estimated_delivery'] as String)?.toLocal()
@@ -424,6 +432,9 @@ class ZoRemoteResult {
   final OrderSummary? order;
   final bool alreadySaved;
 
+  /// e.g. `delivery_details`: the app must collect something first.
+  final String? prompt;
+
   const ZoRemoteResult({
     required this.message,
     this.type = MessageType.text,
@@ -431,5 +442,6 @@ class ZoRemoteResult {
     this.food,
     this.order,
     this.alreadySaved = false,
+    this.prompt,
   });
 }

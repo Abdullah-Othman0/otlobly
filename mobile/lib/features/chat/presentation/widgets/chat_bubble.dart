@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/money.dart';
 import '../../data/chat_models.dart';
 
 class ChatBubble extends StatelessWidget {
@@ -15,6 +16,9 @@ class ChatBubble extends StatelessWidget {
   final void Function(String itemName, int quantity)? onQuantityChanged;
   final VoidCallback? onAddMore;
   final VoidCallback? onViewOrders;
+
+  /// Opens the delivery screen when Zo asked for a location.
+  final VoidCallback? onSetDelivery;
   final bool orderLoading;
 
   const ChatBubble({
@@ -28,6 +32,7 @@ class ChatBubble extends StatelessWidget {
     this.onQuantityChanged,
     this.onAddMore,
     this.onViewOrders,
+    this.onSetDelivery,
     this.orderLoading = false,
   });
 
@@ -58,6 +63,15 @@ class ChatBubble extends StatelessWidget {
               Flexible(child: _buildBubbleContent(context, isUser)),
             ],
           ),
+          if (message.prompt == 'delivery_details' && onSetDelivery != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 32),
+              child: FilledButton.tonalIcon(
+                onPressed: onSetDelivery,
+                icon: const Icon(Icons.location_on_outlined, size: 18),
+                label: const Text('Set delivery location'),
+              ),
+            ),
           if (showTimestamp)
             Padding(
               padding: EdgeInsets.only(top: 4, left: isUser ? 0 : 32, right: isUser ? 4 : 0),
@@ -279,11 +293,22 @@ class ChatBubble extends StatelessWidget {
               // Every charge visible before the button, never after it.
               _priceRow(context, 'Subtotal', order.subtotal),
               const SizedBox(height: 4),
-              _priceRow(context, 'Tax', order.tax),
-              const SizedBox(height: 4),
+              // Egyptian menu prices include VAT; a "Tax EGP 0" row is noise.
+              if (order.tax > 0) ...[
+                _priceRow(context, 'Tax', order.tax),
+                const SizedBox(height: 4),
+              ],
               _priceRow(context, 'Delivery', order.deliveryFee),
               const SizedBox(height: 8),
               _priceRow(context, 'Total', order.total, emphasize: true),
+              // Say it before the tap, not after a refusal.
+              if (editable && order.subtotal < order.minOrder) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Minimum order ${egp(order.minOrder)} — add ${egp(order.minOrder - order.subtotal)} more',
+                  style: theme.textTheme.bodySmall?.copyWith(color: c.error),
+                ),
+              ],
               if (order.estimatedDelivery != null) ...[
                 const SizedBox(height: 10),
                 Row(
@@ -291,9 +316,8 @@ class ChatBubble extends StatelessWidget {
                     Icon(Icons.schedule_rounded, size: 14, color: c.onSurfaceVariant),
                     const SizedBox(width: 6),
                     Text(
-                      confirmed
-                          ? 'Arriving around ${DateFormat('HH:mm').format(order.estimatedDelivery!)}'
-                          : 'Ready around ${DateFormat('HH:mm').format(order.estimatedDelivery!)}',
+                      // Every order is delivered by the restaurant's rider.
+                      'Arriving around ${DateFormat('HH:mm').format(order.estimatedDelivery!)}',
                       style: theme.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
                     ),
                   ],
@@ -325,7 +349,7 @@ class ChatBubble extends StatelessWidget {
                               child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary),
                             )
                             // The amount sits on the button: no surprise at the tap.
-                            : Text('Place order · \$${order.total.toStringAsFixed(2)}'),
+                            : Text('Place order · ${egp(order.total)} cash'),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -341,9 +365,9 @@ class ChatBubble extends StatelessWidget {
               ],
               if (confirmed && onViewOrders != null) ...[
                 const SizedBox(height: 12),
+                // No fixed height: the theme's button padding clipped the label.
                 SizedBox(
                   width: double.infinity,
-                  height: 44,
                   child: OutlinedButton(
                     onPressed: onViewOrders,
                     style: OutlinedButton.styleFrom(
@@ -375,7 +399,7 @@ class ChatBubble extends StatelessWidget {
           ),
         ),
         Text(
-          '\$${amount.toStringAsFixed(2)}',
+          egp(amount),
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: emphasize ? c.primary : c.onSurfaceVariant,
             fontWeight: emphasize ? FontWeight.w600 : FontWeight.w400,
@@ -441,7 +465,7 @@ class _OrderLine extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '\$${item.totalPrice.toStringAsFixed(2)}',
+                  egp(item.totalPrice),
                   style: theme.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
                 ),
               ],

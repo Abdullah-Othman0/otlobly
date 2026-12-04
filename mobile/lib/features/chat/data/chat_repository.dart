@@ -13,6 +13,7 @@ class ZoResponse {
   final String phase;
   final FoodItem? food;
   final OrderSummary? order;
+  final String? prompt;
 
   const ZoResponse({
     required this.message,
@@ -20,6 +21,7 @@ class ZoResponse {
     this.phase = '',
     this.food,
     this.order,
+    this.prompt,
   });
 }
 
@@ -57,6 +59,7 @@ class ChatRepository {
           phase: remote.phase,
           food: remote.food,
           order: remote.order,
+          prompt: remote.prompt,
         );
       }
     } catch (_) {
