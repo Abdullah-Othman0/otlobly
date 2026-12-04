@@ -27,12 +27,21 @@ are real-ish, so breakfast places only appear in the morning.
 3. Pick a long random string for the webhook secret.
 4. Set the webhook (once per environment):
    ```bash
-   curl "https://api.telegram.org/bot<TOKEN>/setWebhook" -d "url=https://<service>.onrender.com/api/v1/telegram/webhook" -d "secret_token=<SECRET>" -d 'allowed_updates=["message","callback_query"]'
+   curl "https://api.telegram.org/bot<TOKEN>/setWebhook" -d "url=https://knrungpdpcabluwhktta.supabase.co/functions/v1/api/telegram/webhook" -d "secret_token=<SECRET>" -d 'allowed_updates=["message","callback_query"]'
    ```
 
-## 3. Server env (Render dashboard)
+## 3. Server (Supabase Edge Function `api`)
 
-New since the last deploy:
+The NestJS code in `server/` runs as one Edge Function; `server/` is still the
+source and can go back on Render/any Node host unchanged. Deploy after any
+server change:
+
+```bash
+cd server && SUPABASE_ACCESS_TOKEN=<personal access token> npm run deploy:edge
+```
+
+Secrets live in Supabase → Edge Functions → Secrets (`DATABASE_URL` is not
+needed there, the function uses the built-in `SUPABASE_DB_URL`):
 
 | Var | Value |
 |---|---|
@@ -40,15 +49,15 @@ New since the last deploy:
 | `TELEGRAM_WEBHOOK_SECRET` | the random string from step 2.3 |
 | `TELEGRAM_OPS_CHAT_ID` | your ops group ID (negative number for groups) |
 | `CHAT_TAX_RATE` | `0` (EGP menu prices include VAT) |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | LLM (OpenRouter); without a key the agent falls back to rules |
 
 Removed: `CHAT_DELIVERY_FEE`, `CHAT_ETA_MINUTES` — each restaurant row has its
 own fee, minimum and prep time now.
 
 ## 4. Uptime monitor
 
-UptimeRobot (free) → HTTP monitor on `https://<service>.onrender.com/api/v1/health/db`
-every 5 minutes. This keeps Render awake **and** touches Postgres so the free
-Supabase project never pauses. Alert to your phone/email.
+UptimeRobot (free) → HTTP monitor on `https://knrungpdpcabluwhktta.supabase.co/functions/v1/api/health/db`
+every 5 minutes. It touches Postgres so the free Supabase project never pauses. Alert to your phone/email.
 
 ## 5. Onboarding a real restaurant
 
@@ -84,7 +93,7 @@ Warnings on an order:
 ## 6. Mobile build
 
 ```bash
-flutter build apk --release --dart-define=API_BASE=https://<service>.onrender.com/api/v1
+flutter build apk --release   # API_BASE defaults to https://knrungpdpcabluwhktta.supabase.co/functions/v1/api
 ```
 
 Map tiles default to OpenStreetMap, fine for a friends pilot. Before public

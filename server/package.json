@@ -7,6 +7,8 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "build:edge": "npx --yes esbuild@0.24.2 ../supabase/functions/api/src/main.ts --bundle --format=esm --platform=browser --target=es2022 --tsconfig=tsconfig.json --alias:@nestjs/common=../supabase/functions/api/src/nest-shim.ts --alias:@nestjs/config=../supabase/functions/api/src/config-shim.ts --alias:pg=../supabase/functions/api/src/pg-shim.ts --external:npm:* --outfile=../supabase/functions/api/index.js",
+    "deploy:edge": "npm run build:edge && cd .. && npx --yes supabase@2 functions deploy api --project-ref knrungpdpcabluwhktta --use-api",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",

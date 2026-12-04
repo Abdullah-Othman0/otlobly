@@ -1,6 +1,13 @@
 # Minimal Supabase config for local CLI / deploy reference.
 # Deploy: supabase functions deploy recommend && supabase functions deploy ingest-vector
 
+# The NestJS server (server/) bundled into one function. Build + deploy:
+#   cd server && SUPABASE_ACCESS_TOKEN=... npm run deploy:edge
+# Auth is checked inside (user JWT for /chat, secret header for /telegram).
+[functions.api]
+verify_jwt = false
+entrypoint = "./functions/api/index.js"
+
 [functions.recommend]
 verify_jwt = true
 
