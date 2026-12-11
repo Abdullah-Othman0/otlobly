@@ -1,6 +1,5 @@
 -- 006: first order without friction.
--- Part 1 (drop) was applied to production on 2026-12-11. Part 2
--- (set_delivery_details) is NOT applied yet; the app works either way.
+-- Applied to production on 2026-12-11.
 --
 -- 1. Drop the 8-argument rank_menu_items (pre-pilot, revoked in 005, kept in
 --    supabase/archive/). With defaults on every extra argument it made every
