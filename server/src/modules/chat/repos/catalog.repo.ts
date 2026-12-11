@@ -6,6 +6,7 @@ interface RankRow {
   menu_item_id: string;
   restaurant_id: string;
   restaurant_name: string | null;
+  restaurant_name_ar: string | null;
   name: string;
   name_ar: string | null;
   description: string;
@@ -19,11 +20,13 @@ interface RankRow {
   reasons: Record<string, number> | null;
 }
 
+// Customers chat in Egyptian Arabic, so the card, the replies, the cart and the
+// restaurant's Telegram ticket all use the Arabic name when there is one.
 const toCandidate = (r: RankRow): Candidate => ({
   menu_item_id: r.menu_item_id,
   restaurant_id: r.restaurant_id,
-  restaurant_name: r.restaurant_name ?? 'Zawq',
-  name: r.name,
+  restaurant_name: r.restaurant_name_ar || r.restaurant_name || 'Zawq',
+  name: r.name_ar || r.name,
   description: r.description,
   image_url: r.image_url,
   price: Number(r.price),
@@ -74,8 +77,9 @@ export class CatalogRepo {
     // Dishes whose NAME carries more of the words come first; a word that is
     // only in another dish's description ("…and salad") must not outrank it.
     const res = await this.db.query<RankRow>(
-      `select r.*
+      `select r.*, rr.name_ar as restaurant_name_ar
        from public.rank_menu_items($1, $2) r
+       left join public.restaurants rr on rr.id = r.restaurant_id
        where (cardinality($3::text[]) = 0 or exists (
                 select 1 from unnest($3::text[]) w where ${MATCHES}))
          and not (r.menu_item_id = any($4::uuid[]))
@@ -93,8 +97,10 @@ export class CatalogRepo {
    *  out-of-range kitchen is not found. */
   async findByName(userId: string, name: string): Promise<Candidate | null> {
     const res = await this.db.query<RankRow>(
-      `select r.*
-       from public.rank_menu_items($1, 500) r, (select $2::text as w) q
+      `select r.*, rr.name_ar as restaurant_name_ar
+       from public.rank_menu_items($1, 500) r
+       left join public.restaurants rr on rr.id = r.restaurant_id,
+       (select $2::text as w) q
        where ${MATCHES}
        order by length(r.name), r.final_score desc
        limit 1`,
@@ -117,7 +123,7 @@ export class CatalogRepo {
       price: string;
       restaurant_id: string;
     }>(
-      `select id, name, price, restaurant_id
+      `select id, coalesce(nullif(name_ar, ''), name) as name, price, restaurant_id
        from public.menu_items
        where id = any($1::uuid[]) and available = true`,
       [ids],

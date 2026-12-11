@@ -15,7 +15,7 @@ class ChatInputField extends StatefulWidget {
     required this.focusNode,
     required this.onSend,
     this.isLoading = false,
-    this.hintText = 'Message Zo...',
+    this.hintText = 'اكتب عايز تاكل إيه…',
   });
 
   @override

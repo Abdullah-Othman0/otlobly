@@ -44,7 +44,7 @@ class ChatBubble extends StatelessWidget {
     final time = DateFormat('HH:mm').format(message.timestamp);
 
     return Padding(
-      padding: EdgeInsets.only(top: 10, bottom: 2, left: isUser ? 56 : 16, right: isUser ? 16 : 56),
+      padding: EdgeInsetsDirectional.only(top: 10, bottom: 2, start: isUser ? 56 : 16, end: isUser ? 16 : 56),
       child: Column(
         crossAxisAlignment: isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
@@ -65,16 +65,16 @@ class ChatBubble extends StatelessWidget {
           ),
           if (message.prompt == 'delivery_details' && onSetDelivery != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8, left: 32),
+              padding: const EdgeInsetsDirectional.only(top: 8, start: 32),
               child: FilledButton.tonalIcon(
                 onPressed: onSetDelivery,
                 icon: const Icon(Icons.location_on_outlined, size: 18),
-                label: const Text('Set delivery location'),
+                label: const Text('حدد مكان التوصيل'),
               ),
             ),
           if (showTimestamp)
             Padding(
-              padding: EdgeInsets.only(top: 4, left: isUser ? 0 : 32, right: isUser ? 4 : 0),
+              padding: EdgeInsetsDirectional.only(top: 4, start: isUser ? 0 : 32, end: isUser ? 4 : 0),
               child: Text(
                 time,
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -105,9 +105,9 @@ class ChatBubble extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: isUser ? c.primary : c.surface,
-        borderRadius: BorderRadius.circular(18).copyWith(
-          bottomRight: isUser ? const Radius.circular(4) : null,
-          bottomLeft: !isUser ? const Radius.circular(4) : null,
+        borderRadius: BorderRadiusDirectional.circular(18).copyWith(
+          bottomEnd: isUser ? const Radius.circular(4) : null,
+          bottomStart: !isUser ? const Radius.circular(4) : null,
         ),
       ),
       child: Text(
@@ -126,7 +126,7 @@ class ChatBubble extends StatelessWidget {
     final item = message.foodItem;
     if (item == null) return _buildTextBubble(context, false);
 
-    final place = item.restaurantName?.isNotEmpty == true ? item.restaurantName! : 'menu';
+    final place = item.restaurantName?.isNotEmpty == true ? item.restaurantName! : 'المطعم';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -135,11 +135,11 @@ class ChatBubble extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: c.surface,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(18),
-              topRight: Radius.circular(18),
-              bottomRight: Radius.circular(18),
-              bottomLeft: Radius.circular(4),
+            borderRadius: const BorderRadiusDirectional.only(
+              topStart: Radius.circular(18),
+              topEnd: Radius.circular(18),
+              bottomEnd: Radius.circular(18),
+              bottomStart: Radius.circular(4),
             ),
           ),
           child: Text(
@@ -202,7 +202,9 @@ class ChatBubble extends StatelessWidget {
                       '${item.formattedPrice} · $place',
                       style: theme.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
                     ),
-                    if (item.description.isNotEmpty) ...[
+                    // Descriptions are still English in the catalog; an English line under an
+                    // Arabic dish name reads as a different dish.
+                    if (_hasArabic(item.description)) ...[
                       const SizedBox(height: 4),
                       Text(
                         item.description,
@@ -226,8 +228,8 @@ class ChatBubble extends StatelessWidget {
             spacing: 8,
             runSpacing: 6,
             children: [
-              _ChatChip(label: 'Sounds good', filled: true, onTap: onAccept),
-              _ChatChip(label: 'Show another', onTap: onDeny),
+              _ChatChip(label: 'اعتمد', filled: true, onTap: onAccept),
+              _ChatChip(label: 'غيره', onTap: onDeny),
             ],
           ),
         ],
@@ -269,7 +271,7 @@ class ChatBubble extends StatelessWidget {
                     Icon(Icons.check_circle_rounded, size: 18, color: c.primary),
                     const SizedBox(width: 6),
                     Text(
-                      'Order #${order.orderId.substring(0, order.orderId.length.clamp(0, 8)).toUpperCase()}',
+                      'طلب رقم ${order.orderId.substring(0, order.orderId.length.clamp(0, 8)).toUpperCase()}',
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: c.primary,
                         fontWeight: FontWeight.w600,
@@ -279,7 +281,7 @@ class ChatBubble extends StatelessWidget {
                 )
               else
                 Text(
-                  'Your order',
+                  'طلبك',
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: c.onBackground,
                     fontWeight: FontWeight.w600,
@@ -291,21 +293,21 @@ class ChatBubble extends StatelessWidget {
               ),
               Divider(height: 20, color: c.outlineVariant),
               // Every charge visible before the button, never after it.
-              _priceRow(context, 'Subtotal', order.subtotal),
+              _priceRow(context, 'الأكل', order.subtotal),
               const SizedBox(height: 4),
               // Egyptian menu prices include VAT; a "Tax EGP 0" row is noise.
               if (order.tax > 0) ...[
-                _priceRow(context, 'Tax', order.tax),
+                _priceRow(context, 'الضريبة', order.tax),
                 const SizedBox(height: 4),
               ],
-              _priceRow(context, 'Delivery', order.deliveryFee),
+              _priceRow(context, 'التوصيل', order.deliveryFee),
               const SizedBox(height: 8),
-              _priceRow(context, 'Total', order.total, emphasize: true),
+              _priceRow(context, 'الإجمالي', order.total, emphasize: true),
               // Say it before the tap, not after a refusal.
               if (editable && order.subtotal < order.minOrder) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Minimum order ${egp(order.minOrder)} — add ${egp(order.minOrder - order.subtotal)} more',
+                  'أقل طلب ${egp(order.minOrder)}، زود ${egp(order.minOrder - order.subtotal)} كمان',
                   style: theme.textTheme.bodySmall?.copyWith(color: c.error),
                 ),
               ],
@@ -317,7 +319,7 @@ class ChatBubble extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text(
                       // Every order is delivered by the restaurant's rider.
-                      'Arriving around ${DateFormat('HH:mm').format(order.estimatedDelivery!)}',
+                      'هيوصل حوالي ${DateFormat('h:mm').format(order.estimatedDelivery!)}',
                       style: theme.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
                     ),
                   ],
@@ -349,7 +351,7 @@ class ChatBubble extends StatelessWidget {
                               child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary),
                             )
                             // The amount sits on the button: no surprise at the tap.
-                            : Text('Place order · ${egp(order.total)} cash'),
+                            : Text('اطلب · ${egp(order.total)} كاش'),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -357,7 +359,7 @@ class ChatBubble extends StatelessWidget {
                   child: TextButton(
                     onPressed: orderLoading ? null : onAddMore,
                     child: Text(
-                      'Add something else',
+                      'زود حاجة تانية',
                       style: theme.textTheme.labelLarge?.copyWith(color: c.onSurfaceVariant),
                     ),
                   ),
@@ -375,7 +377,7 @@ class ChatBubble extends StatelessWidget {
                       side: BorderSide(color: c.outline),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    child: const Text('Track my order'),
+                    child: const Text('تابع طلبك'),
                   ),
                 ),
               ],
@@ -507,7 +509,7 @@ class _QuantityStepper extends StatelessWidget {
           _StepperButton(
             // One is the floor for "less"; removing is its own explicit icon.
             icon: quantity > 1 ? Icons.remove_rounded : Icons.delete_outline_rounded,
-            semanticLabel: quantity > 1 ? 'Remove one' : 'Remove item',
+            semanticLabel: quantity > 1 ? 'شيل واحد' : 'شيل الطبق',
             onTap: () => onChanged(quantity - 1),
           ),
           SizedBox(
@@ -522,7 +524,7 @@ class _QuantityStepper extends StatelessWidget {
           ),
           _StepperButton(
             icon: Icons.add_rounded,
-            semanticLabel: 'Add one',
+            semanticLabel: 'زود واحد',
             onTap: quantity >= 20 ? null : () => onChanged(quantity + 1),
           ),
         ],
@@ -607,3 +609,6 @@ class _ChatChip extends StatelessWidget {
     );
   }
 }
+
+final _arabicChars = RegExp(r'[\u0600-\u06FF]');
+bool _hasArabic(String text) => _arabicChars.hasMatch(text);

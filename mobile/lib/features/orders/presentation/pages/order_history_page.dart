@@ -38,7 +38,7 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
       backgroundColor: c.background,
       appBar: AppBar(
         title: Text(
-          'Orders',
+          'طلباتي',
           style: theme.textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w500,
             color: c.onBackground,
@@ -107,7 +107,7 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
             ),
             const SizedBox(height: 32),
             Text(
-              'No orders yet',
+              'مفيش طلبات لسه',
               style: theme.textTheme.headlineMedium?.copyWith(
                 color: c.onBackground,
                 fontWeight: FontWeight.w500,
@@ -115,7 +115,7 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
             ),
             const SizedBox(height: 12),
             Text(
-              'Your orders will appear here after you place them',
+              'أول ما تطلب، طلبك هيظهر هنا'
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: c.onSurfaceVariant,
               ),
@@ -132,7 +132,7 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
                   borderRadius: BorderRadius.circular(14),
                 ),
               ),
-              child: const Text('Start Chatting'),
+              child: const Text('اطلب دلوقتي'),
             ),
           ],
         ),

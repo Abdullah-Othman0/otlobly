@@ -60,8 +60,11 @@ preferences.tags = taste keywords worth remembering (spicy, burger, vegetarian�
 preferences.memory = [{"type":"budget|avoid|hungry","value":"…"}]. Both may be empty.
 Never invent dish names. Never explain. JSON only.`;
 
+// A bare "اطلب" is not a yes: "عايز اطلب كمان بيبسي" mid-draft would place
+// the order. Only the verb aimed at the dish/order ("اطلبه") or the word on
+// its own counts.
 const STRONG_CONFIRM =
-  /(^|\s)(confirm|place it|order it|yes|yep|sounds good|do it|go ahead|i'?ll take it)(\s|$)|اعتمد|أعتمد|موافق|اطلبه|أطلبه|اطلب|هاخده|هاخدها|خده|خدها|اكده|أكده|اوكي اطلب/i;
+  /(^|\s)(confirm|place it|order it|yes|yep|sounds good|do it|go ahead|i'?ll take it)(\s|$)|اعتمد|أعتمد|موافق|اطلبه|أطلبه|اطلبها|أطلبها|هاخده|هاخدها|خده|خدها|اكده|أكده|أكدها|اكدها|^\s*(اطلب|أطلب|اوكي اطلب|يلا اطلب)\s*[.!؟?]*\s*$/i;
 const SOFT_ACK =
   /(^|\s)(ok|okay|k|cool|nice|thanks|thank you|great|alright)(\s|$)|تمام|ماشي|اوك|أوك|حلو|شكرا|شكرًا|جميل/i;
 const NEXT =
@@ -72,8 +75,10 @@ const DETAILS =
   /(^|\s)(details|ingredients|tell me more|what'?s in it|how much)(\s|$)|تفاصيل|مكونات|ايه ده|إيه ده|كام سعره|بكام/i;
 const REVIEW =
   /(^|\s)(my order|the order|cart|basket|total|checkout)(\s|$)|الطلب|طلبي|الفاتورة|الحساب|السلة|الاجمالي|الإجمالي/i;
+// "بلاش بصل" is a request about the dish, not "cancel everything": the Arabic
+// words only cancel when they are the whole message or are aimed at the order.
 const CANCEL =
-  /(^|\s)(cancel|forget it|never ?mind|drop it)(\s|$)|الغي|إلغاء|كنسل|بلاش|مش عايز حاجة/i;
+  /(^|\s)(cancel|forget it|never ?mind)(\s|$)|^\s*(بلاش|كنسل|الغي|إلغي|ألغي|إلغاء|الغاء|مش عايز حاجة|مش عاوز حاجة)\s*[.!؟?]*\s*$|(الغي|إلغي|ألغي|إلغاء|الغاء|كنسل|بلاش)\s*(ال)?(طلب|اوردر|أوردر)/i;
 const DEFER =
   /(^|\s)(not yet|later|wait|hold on|in a minute)(\s|$)|لسه|لسة|مش دلوقتي|استنى|بعدين/i;
 const REMOVE = /(^|\s)(remove|delete|take off|drop)(\s|$)|شيل|احذف|امسح/i;

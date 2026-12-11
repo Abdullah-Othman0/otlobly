@@ -55,4 +55,13 @@ export class SendMessageDto {
   @IsOptional()
   @IsBoolean()
   silent?: boolean;
+
+  /**
+   * Re-sending a turn the agent could not finish (it needed a delivery pin).
+   * The customer's words are already in the transcript, so they are not
+   * stored a second time.
+   */
+  @IsOptional()
+  @IsBoolean()
+  replay?: boolean;
 }

@@ -61,7 +61,7 @@ class ChatSidebar extends StatelessWidget {
                           color: c.onSurfaceVariant,
                           size: 20,
                         ),
-                        tooltip: 'Toggle theme',
+                        tooltip: 'غير الثيم',
                       );
                     },
                   ),
@@ -76,7 +76,7 @@ class ChatSidebar extends StatelessWidget {
                   Navigator.of(context).pop();
                 },
                 icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('New chat'),
+                label: const Text('محادثة جديدة'),
                 style: FilledButton.styleFrom(
                   backgroundColor: c.primary,
                   foregroundColor: c.onPrimary,
@@ -93,7 +93,7 @@ class ChatSidebar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Text(
-                'Recent',
+                'آخر المحادثات',
                 style: theme.textTheme.titleSmall?.copyWith(
                   color: c.textMuted,
                 ),
@@ -107,7 +107,7 @@ class ChatSidebar extends StatelessWidget {
                   if (state.sessions.isEmpty) {
                     return Center(
                       child: Text(
-                        'No recent chats',
+                        'مفيش محادثات لسه',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: c.textMuted,
                         ),

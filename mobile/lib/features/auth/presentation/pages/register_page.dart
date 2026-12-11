@@ -37,7 +37,7 @@ class _RegisterPageState extends State<RegisterPage> {
       final c = AppColors.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Please agree to the Terms & Conditions'),
+          content: const Text('لازم توافق على الشروط والأحكام الأول'),
           behavior: SnackBarBehavior.floating,
           backgroundColor: c.error,
         ),
@@ -77,7 +77,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     final lc = AppColors.of(context);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text(state.errorMessage ?? 'Sign up failed'),
+                        content: Text(state.errorMessage ?? 'معرفناش نعمل الحساب، جرب تاني'),
                         behavior: SnackBarBehavior.floating,
                         backgroundColor: lc.error,
                       ),
@@ -108,7 +108,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         .slideY(begin: 0.15, end: 0),
                     const SizedBox(height: 32),
                     Text(
-                      'Create account',
+                      'اعمل حساب',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineLarge?.copyWith(
                         color: c.onBackground,
@@ -117,7 +117,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     ).animate().fadeIn(duration: 350.ms, delay: 200.ms).slideY(begin: 0.15, end: 0),
                     const SizedBox(height: 8),
                     Text(
-                      'Join zawq and discover your next favorite meal',
+                      'سجل وقول عايز تاكل إيه، وإحنا نوصلهولك',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: c.textMuted,
@@ -136,13 +136,13 @@ class _RegisterPageState extends State<RegisterPage> {
                               color: c.onBackground,
                             ),
                             decoration: const InputDecoration(
-                              labelText: 'Full name',
-                              hintText: 'John Doe',
+                              labelText: 'الاسم',
+                              hintText: 'أحمد محمد',
                               prefixIcon: Icon(Icons.person_outline_rounded),
                             ),
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
-                                return 'Please enter your name';
+                                return 'اكتب اسمك';
                               }
                               return null;
                             },
@@ -156,16 +156,16 @@ class _RegisterPageState extends State<RegisterPage> {
                               color: c.onBackground,
                             ),
                             decoration: const InputDecoration(
-                              labelText: 'Email',
+                              labelText: 'الإيميل',
                               hintText: 'you@example.com',
                               prefixIcon: Icon(Icons.email_outlined),
                             ),
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
-                                return 'Please enter your email';
+                                return 'اكتب الإيميل';
                               }
                               if (!RegExp(r'^[\w-\.+]+@([\w-]+\.)+[\w-]{2,}$').hasMatch(value)) {
-                                return 'Please enter a valid email';
+                                return 'الإيميل ده مش مظبوط';
                               }
                               return null;
                             },
@@ -179,7 +179,7 @@ class _RegisterPageState extends State<RegisterPage> {
                               color: c.onBackground,
                             ),
                             decoration: InputDecoration(
-                              labelText: 'Password',
+                              labelText: 'الباسورد',
                               hintText: '••••••••',
                               prefixIcon: const Icon(Icons.lock_outline_rounded),
                               suffixIcon: IconButton(
@@ -191,10 +191,10 @@ class _RegisterPageState extends State<RegisterPage> {
                             ),
                             validator: (value) {
                               if (value == null || value.isEmpty) {
-                                return 'Please enter a password';
+                                return 'اكتب باسورد';
                               }
                               if (value.length < 6) {
-                                return 'Password must be at least 6 characters';
+                                return 'الباسورد لازم 6 حروف على الأقل';
                               }
                               return null;
                             },
@@ -225,9 +225,9 @@ class _RegisterPageState extends State<RegisterPage> {
                                   height: 1.5,
                                 ),
                                 children: [
-                                  const TextSpan(text: 'I agree to the '),
+                                  const TextSpan(text: 'موافق على '),
                                   TextSpan(
-                                    text: 'Terms & Conditions',
+                                    text: 'الشروط والأحكام',
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: c.primary,
                                       fontWeight: FontWeight.w600,
@@ -267,7 +267,7 @@ class _RegisterPageState extends State<RegisterPage> {
                                     ),
                                   )
                                 : Text(
-                                    'Create Account',
+                                    'اعمل الحساب',
                                     style: theme.textTheme.labelLarge,
                                   ),
                           );
@@ -290,7 +290,7 @@ class _RegisterPageState extends State<RegisterPage> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          'Already have an account? ',
+                          'عندك حساب؟ ',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: c.textMuted,
                           ),
@@ -298,7 +298,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         TextButton(
                           onPressed: () => context.pop(),
                           child: Text(
-                            'Sign in',
+                            'سجل دخول',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: c.primary,
                               fontWeight: FontWeight.w600,

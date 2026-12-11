@@ -171,11 +171,16 @@ export class ActionsService {
     // Three tries, each one looser: what they asked for minus what they have
     // already seen → same words, repeats allowed → anything at all. Without
     // the first two a re-search just re-serves the dish they just refused.
-    const candidates =
+    const matched =
       (await this.pick(ctx, limit, terms, ctx.state.shown)) ??
-      (await this.pick(ctx, limit, terms, [])) ??
+      (await this.pick(ctx, limit, terms, []));
+    const candidates =
+      matched ??
       (await this.pick(ctx, limit, [], ctx.state.shown)) ??
       (await this.catalog.rank(ctx.userId, limit));
+    // They named a food and nothing nearby has it: the card is a stand-in,
+    // and the reply must say so instead of passing it off as what they asked.
+    const noMatch = terms.length > 0 && !matched;
     if (!candidates.length) {
       return {
         state: { ...ctx.state, phase: 'IDLE', candidates: [], cursor: 0 },
@@ -197,7 +202,12 @@ export class ActionsService {
       // were never displayed and must stay findable by a later search.
       shown: this.mergeShown(ctx.state.shown, candidates.slice(0, 1)),
     };
-    return { state, view: this.foodView(state), logIds };
+    return {
+      state,
+      view: this.foodView(state),
+      logIds,
+      note: noMatch ? 'no_match' : undefined,
+    };
   }
 
   private async pick(

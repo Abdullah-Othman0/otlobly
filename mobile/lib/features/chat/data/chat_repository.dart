@@ -43,6 +43,7 @@ class ChatRepository {
     String? action,
     Map<String, dynamic>? args,
     bool silent = false,
+    bool replay = false,
   }) async {
     try {
       final remote = await _service.recommend(
@@ -51,6 +52,7 @@ class ChatRepository {
         action: action,
         args: args,
         silent: silent,
+        replay: replay,
       );
       if (remote != null) {
         return ZoResponse(
@@ -72,7 +74,7 @@ class ChatRepository {
     // recommend() also returns null without throwing (no auth session, no
     // session id). Same reasoning: live means never serve mock food.
     if (_service.isLive) {
-      throw Exception('Zo needs you signed in to answer. Try signing in again.');
+      throw Exception('لازم تكون مسجل دخول عشان أرد عليك. سجل دخول تاني.');
     }
 
     // ponytail: offline/dev fallback only — never runs against a live backend

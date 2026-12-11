@@ -96,6 +96,7 @@ class ChatCubit extends Cubit<ChatState> {
     String text, {
     String? action,
     Map<String, dynamic>? args,
+    bool replay = false,
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
@@ -112,7 +113,9 @@ class ChatCubit extends Cubit<ChatState> {
       timestamp: DateTime.now(),
     );
 
-    final updatedMessages = [...state.messages, userMessage];
+    // A replay re-sends a turn that is already on screen; showing it again
+    // reads as if the customer typed it twice.
+    final updatedMessages = replay ? state.messages : [...state.messages, userMessage];
     emit(
       state.copyWith(
         messages: updatedMessages,
@@ -133,6 +136,7 @@ class ChatCubit extends Cubit<ChatState> {
         sessionId: session?.id,
         action: action,
         args: args,
+        replay: replay,
       );
       _emitResponse(response);
     } catch (e) {
@@ -158,13 +162,13 @@ class ChatCubit extends Cubit<ChatState> {
   // Quick replies go through the same agent turn as typed text, but carry the
   // action explicitly: a tap is not something the LLM should have to guess.
   Future<void> acceptFood() =>
-      sendMessage('Sounds good', action: 'ADD_ITEM');
+      sendMessage('اعتمد', action: 'ADD_ITEM');
 
   Future<void> denyFood() =>
-      sendMessage('Show another', action: 'SHOW_NEXT_RECOMMENDATION');
+      sendMessage('غيره', action: 'SHOW_NEXT_RECOMMENDATION');
 
   Future<void> confirmOrder() =>
-      sendMessage('Place it', action: 'CONFIRM_ORDER');
+      sendMessage('اطلبه', action: 'CONFIRM_ORDER');
 
   // The turn Zo could not finish (e.g. it needed a delivery pin). Re-sent once
   // the customer has saved their delivery details.
@@ -173,7 +177,7 @@ class ChatCubit extends Cubit<ChatState> {
   Future<void> retryLast() async {
     final turn = _lastTurn;
     if (turn == null) return;
-    await sendMessage(turn.text, action: turn.action, args: turn.args);
+    await sendMessage(turn.text, action: turn.action, args: turn.args, replay: true);
   }
 
   /// Stepper on the order card. The card updates on the tap; the server
@@ -194,7 +198,7 @@ class ChatCubit extends Cubit<ChatState> {
       _quantityDebounce?.cancel();
       _pendingItem = null;
       unawaited(sendMessage(
-        'Remove it',
+        'شيله',
         action: 'REMOVE_ITEM',
         args: {'item': itemName},
       ));

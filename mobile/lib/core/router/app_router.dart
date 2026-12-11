@@ -27,7 +27,9 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/delivery-details',
       name: 'delivery-details',
-      builder: (context, state) => const DeliveryDetailsPage(),
+      builder: (context, state) => DeliveryDetailsPage(
+        pinOnly: state.uri.queryParameters['pinOnly'] == '1',
+      ),
     ),
     GoRoute(
       path: '/splash',
