@@ -273,7 +273,7 @@ class SupabaseChatService {
       final createdAt = DateTime.parse(r['created_at'] as String).toLocal();
       final restaurantName =
           (r['restaurants'] is Map ? r['restaurants']['name'] as String? : null) ??
-              'Zawq';
+              'Otlobly';
       return app.Order(
         id: r['id'].toString(),
         orderId: (r['id'] as String).substring(0, 8).toUpperCase(),

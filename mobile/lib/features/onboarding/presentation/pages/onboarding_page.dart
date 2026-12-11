@@ -50,7 +50,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     final slides = [
       _SlideData(
         title: 'Meet Zo',
-        description: 'Zawq\'s AI concierge learns what you love and finds the perfect food every time.',
+        description: 'Otlobly\'s AI concierge learns what you love and finds the perfect food every time.',
         icon: Icons.smart_toy_rounded,
         illustrationColor: c.primary,
       ),

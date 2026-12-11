@@ -100,7 +100,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                   child: _QuickActionCard(
                     icon: Icons.email_rounded,
                     title: 'Email Support',
-                    subtitle: 'support@zawq.app',
+                    subtitle: 'support@otlobly.app',
                     color: c.tertiary,
                     onTap: () => _sendEmail(),
                   ),

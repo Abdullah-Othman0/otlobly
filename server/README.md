@@ -25,9 +25,9 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
-## Zawq backend
+## Otlobly backend
 
-This server owns the chat + LLM loop for the Zawq mobile app. Mobile keeps using Supabase Auth and direct Supabase reads for everything else (chat sessions list, message history, orders, onboarding). See `../plan.md` for the architecture and `../tasks.md` for the implementation tasks.
+This server owns the chat + LLM loop for the Otlobly mobile app. Mobile keeps using Supabase Auth and direct Supabase reads for everything else (chat sessions list, message history, orders, onboarding). See `../plan.md` for the architecture and `../tasks.md` for the implementation tasks.
 
 ### Endpoints
 - `GET  /api/v1/health` — uptime probe (public)

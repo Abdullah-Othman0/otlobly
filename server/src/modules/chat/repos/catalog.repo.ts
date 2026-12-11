@@ -22,7 +22,7 @@ interface RankRow {
 const toCandidate = (r: RankRow): Candidate => ({
   menu_item_id: r.menu_item_id,
   restaurant_id: r.restaurant_id,
-  restaurant_name: r.restaurant_name ?? 'Zawq',
+  restaurant_name: r.restaurant_name ?? 'Otlobly',
   name: r.name,
   description: r.description,
   image_url: r.image_url,

@@ -41,7 +41,7 @@ class ChatSidebar extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Text(
-                    'zawq',
+                    'اطلبلي',
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w500,
                       color: c.onBackground,

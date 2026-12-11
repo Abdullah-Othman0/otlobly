@@ -92,7 +92,7 @@ class _LoginPageState extends State<LoginPage> {
                     ).animate().fadeIn(duration: 350.ms, delay: 100.ms).slideY(begin: 0.15, end: 0),
                     const SizedBox(height: 8),
                     Text(
-                      'Sign in to continue with zawq',
+                      'Sign in to continue with Otlobly',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: c.textMuted,

@@ -18,8 +18,8 @@ export default () => ({
     apiKey: nullableString(process.env.OPENAI_API_KEY),
     baseUrl: process.env.OPENAI_BASE_URL ?? 'https://openrouter.ai/api/v1',
     model: process.env.OPENAI_MODEL ?? 'google/gemma-4-26b-a4b-it:free',
-    referer: process.env.OPENROUTER_REFERER ?? 'https://zawq.app',
-    title: process.env.OPENROUTER_TITLE ?? 'Zawq',
+    referer: process.env.OPENROUTER_REFERER ?? 'https://otlobly.app',
+    title: process.env.OPENROUTER_TITLE ?? 'Otlobly',
     timeoutMs: parseInt(process.env.LLM_TIMEOUT_MS ?? '12000', 10),
   },
   chat: {

@@ -117,7 +117,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     ).animate().fadeIn(duration: 350.ms, delay: 200.ms).slideY(begin: 0.15, end: 0),
                     const SizedBox(height: 8),
                     Text(
-                      'Join zawq and discover your next favorite meal',
+                      'Join Otlobly and discover your next favorite meal',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: c.textMuted,

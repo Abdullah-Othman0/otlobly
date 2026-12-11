@@ -29,7 +29,7 @@ class AuthHeader extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         Text(
-          'zawq',
+          'اطلبلي',
           style: theme.textTheme.displaySmall?.copyWith(
             fontWeight: FontWeight.w500,
             color: c.onBackground,

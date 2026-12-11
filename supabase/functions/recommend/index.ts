@@ -123,7 +123,7 @@ Deno.serve(async (req) => {
           category: top.category,
           tags: top.tags ?? [],
           restaurant_id: top.restaurant_id,
-          restaurant_name: top.restaurant_name ?? "Zawq",
+          restaurant_name: top.restaurant_name ?? "Otlobly",
           score: Number(top.final_score),
         }
       : null;
@@ -240,8 +240,8 @@ function llmConfig() {
     headers: {
       Authorization: `Bearer ${Deno.env.get("OPENAI_API_KEY")}`,
       "Content-Type": "application/json",
-      "HTTP-Referer": Deno.env.get("OPENROUTER_REFERER") ?? "https://zawq.app",
-      "X-Title": Deno.env.get("OPENROUTER_TITLE") ?? "Zawq",
+      "HTTP-Referer": Deno.env.get("OPENROUTER_REFERER") ?? "https://otlobly.app",
+      "X-Title": Deno.env.get("OPENROUTER_TITLE") ?? "Otlobly",
     } as Record<string, string>,
   };
 }

@@ -71,8 +71,8 @@ export class LlmService {
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
           'HTTP-Referer':
-            this.config.get<string>('llm.referer') ?? 'https://zawq.app',
-          'X-Title': this.config.get<string>('llm.title') ?? 'Zawq',
+            this.config.get<string>('llm.referer') ?? 'https://otlobly.app',
+          'X-Title': this.config.get<string>('llm.title') ?? 'Otlobly',
         },
         body: JSON.stringify({
           model,

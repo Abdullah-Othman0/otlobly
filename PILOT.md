@@ -1,4 +1,4 @@
-# Zawq pilot runbook
+# Otlobly pilot runbook
 
 Everything you do by hand to run the Cairo pilot. Code is done; these are the
 switches only you can flip.

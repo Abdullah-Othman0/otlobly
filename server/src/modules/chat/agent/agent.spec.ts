@@ -17,7 +17,7 @@ const decider = new DeciderService(offlineLlm);
 const candidate = (id: string, name: string, price = 20): Candidate => ({
   menu_item_id: id,
   restaurant_id: 'r1',
-  restaurant_name: 'Zawq Kitchen',
+  restaurant_name: 'Otlobly Kitchen',
   name,
   description: 'd',
   image_url: '',
@@ -31,7 +31,7 @@ const candidate = (id: string, name: string, price = 20): Candidate => ({
 });
 
 const okQuote: Quote = {
-  restaurant_name: 'Zawq Kitchen',
+  restaurant_name: 'Otlobly Kitchen',
   in_range: true,
   open: true,
   distance_km: 2,

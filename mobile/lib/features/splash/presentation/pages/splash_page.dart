@@ -124,7 +124,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                       child: Column(
                         children: [
                           Text(
-                            'zawq',
+                            'اطلبلي',
                             style: theme.textTheme.displayMedium?.copyWith(
                               fontWeight: FontWeight.w500,
                               color: c.onBackground,
