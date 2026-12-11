@@ -92,7 +92,7 @@ class _TasteOnboardingPageState extends State<TasteOnboardingPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              Text('Zo wants to know you', style: theme.textTheme.headlineSmall),
+              Text('Otlobly wants to know you', style: theme.textTheme.headlineSmall),
               const SizedBox(height: 8),
               Text('Step ${_step + 1} of 4', style: theme.textTheme.bodySmall),
               const SizedBox(height: 32),

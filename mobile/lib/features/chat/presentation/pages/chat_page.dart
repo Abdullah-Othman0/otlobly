@@ -230,7 +230,7 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'Zo suggests, you approve, and the order is placed.',
+              'Otlobly suggests, you approve, and the order is placed.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: c.textMuted,
               ),

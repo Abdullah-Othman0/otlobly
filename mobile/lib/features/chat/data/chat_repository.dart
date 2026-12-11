@@ -72,7 +72,7 @@ class ChatRepository {
     // recommend() also returns null without throwing (no auth session, no
     // session id). Same reasoning: live means never serve mock food.
     if (_service.isLive) {
-      throw Exception('Zo needs you signed in to answer. Try signing in again.');
+      throw Exception('Otlobly needs you signed in to answer. Try signing in again.');
     }
 
     // ponytail: offline/dev fallback only — never runs against a live backend
