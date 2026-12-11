@@ -334,7 +334,7 @@ async function llmExplain(
         {
           role: "system",
           content:
-            "You are Zo, a food concierge. Reply ONLY with the customer-facing message. Never restate instructions. 1-2 short casual sentences. Name the dish and price, one why. Plain text only.",
+            "You are Otlobly (اطلبلي), a food ordering assistant. Reply ONLY with the customer-facing message. Never restate instructions. 1-2 short casual sentences. Name the dish and price, one why. Plain text only.",
         },
         {
           role: "user",
