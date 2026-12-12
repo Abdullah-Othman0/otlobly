@@ -1,4 +1,4 @@
-# Zawq Backend — Implementation Tasks
+# Otlobly Backend — Implementation Tasks
 
 > **Read `plan.md` first.** This file is the atomic task list. Do not skip, reorder, merge, or paraphrase a task. Do not add files not listed here. Do not delete files not listed here. Do not improvise architecture — every decision is already made in `plan.md`.
 
@@ -135,8 +135,8 @@ export default () => ({
     apiKey: nullableString(process.env.OPENAI_API_KEY),
     baseUrl: process.env.OPENAI_BASE_URL ?? 'https://openrouter.ai/api/v1',
     model: process.env.OPENAI_MODEL ?? 'google/gemma-4-26b-a4b-it:free',
-    referer: process.env.OPENROUTER_REFERER ?? 'https://zawq.app',
-    title: process.env.OPENROUTER_TITLE ?? 'Zawq',
+    referer: process.env.OPENROUTER_REFERER ?? 'https://otlobly.app',
+    title: process.env.OPENROUTER_TITLE ?? 'Otlobly',
     timeoutMs: parseInt(process.env.LLM_TIMEOUT_MS ?? '12000', 10),
   },
   chat: {
@@ -165,8 +165,8 @@ DATABASE_URL=postgresql://postgres:PASSWORD@aws-0-REGION.pooler.supabase.com:654
 OPENAI_API_KEY=
 OPENAI_BASE_URL=https://openrouter.ai/api/v1
 OPENAI_MODEL=google/gemma-4-26b-a4b-it:free
-OPENROUTER_REFERER=https://zawq.app
-OPENROUTER_TITLE=Zawq
+OPENROUTER_REFERER=https://otlobly.app
+OPENROUTER_TITLE=Otlobly
 LLM_TIMEOUT_MS=12000
 
 # Chat limits
@@ -651,8 +651,8 @@ export class LlmService {
       headers: {
         Authorization: `Bearer ${this.config.get<string | null>('llm.apiKey') ?? ''}`,
         'Content-Type': 'application/json',
-        'HTTP-Referer': this.config.get<string>('llm.referer') ?? 'https://zawq.app',
-        'X-Title': this.config.get<string>('llm.title') ?? 'Zawq',
+        'HTTP-Referer': this.config.get<string>('llm.referer') ?? 'https://otlobly.app',
+        'X-Title': this.config.get<string>('llm.title') ?? 'Otlobly',
       },
     };
   }
@@ -897,7 +897,7 @@ export class ChatService {
           category: top.category,
           tags: top.tags ?? [],
           restaurant_id: top.restaurant_id,
-          restaurant_name: 'Zawq',
+          restaurant_name: 'Otlobly',
           score: Number(top.final_score),
         }
       : null;
@@ -1106,7 +1106,7 @@ Must report success; `http` must appear in `.dart_tool/package_config.json`.
 ### Task 3.2 — Create `api_config.dart`
 **Create** `mobile/lib/core/constants/api_config.dart`:
 ```dart
-/// Base URL of the Zawq NestJS backend.
+/// Base URL of the Otlobly NestJS backend.
 /// Dev: http://localhost:3000/api/v1
 /// Prod: pass --dart-define=API_BASE=https://<service>.onrender.com/api/v1
 class ApiConfig {
@@ -1151,7 +1151,7 @@ Must pass with no new warnings.
     ).timeout(const Duration(seconds: 20)); // ponytail: 20s mobile cap; server LLm timeout is 12s
 
     if (res.statusCode != 200) {
-      throw Exception('zawq-server ${res.statusCode}: ${res.body}');
+      throw Exception('Otlobly-server ${res.statusCode}: ${res.body}');
     }
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     if (data['error'] != null) throw Exception(data['error'].toString());
@@ -1167,7 +1167,7 @@ Must pass with no new warnings.
         price: (f['price'] as num).toDouble(),
         category: f['category'] as String? ?? 'Mains',
         tags: (f['tags'] as List?)?.map((e) => e.toString()).toList() ?? const [],
-        restaurantName: f['restaurant_name'] as String? ?? 'Zawq',
+        restaurantName: f['restaurant_name'] as String? ?? 'Otlobly',
       );
     }
 
@@ -1264,8 +1264,8 @@ Must pass.
    - `OPENAI_API_KEY=` (OpenRouter key, optional — rule fallback when blank).
    - `OPENAI_BASE_URL=https://openrouter.ai/api/v1`
    - `OPENAI_MODEL=google/gemma-4-26b-a4b-it:free`
-   - `OPENROUTER_REFERER=https://zawq.app`
-   - `OPENROUTER_TITLE=Zawq`
+   - `OPENROUTER_REFERER=https://otlobly.app`
+   - `OPENROUTER_TITLE=Otlobly`
    - `LLM_TIMEOUT_MS=12000`
    - `CHAT_THROTTLE_LIMIT=10`
    - `CHAT_THROTTLE_TTL_MS=60000`
@@ -1371,9 +1371,9 @@ Each command must exit 0. If any fails: do not claim done. Fix.
 ### Task 7.3 — Update README
 **Edit** `server/README.md` — replace the body (keep the title/centered Nest logo block since it's starter style) by appending a section after "Description":
 ```md
-## Zawq backend
+## Otlobly backend
 
-This server owns the chat + LLM loop for the Zawq mobile app. Mobile keeps using Supabase Auth and direct Supabase reads for everything else (chat sessions list, message history, orders, onboarding). See `../plan.md` for the architecture and `../tasks.md` for the implementation tasks.
+This server owns the chat + LLM loop for the Otlobly mobile app. Mobile keeps using Supabase Auth and direct Supabase reads for everything else (chat sessions list, message history, orders, onboarding). See `../plan.md` for the architecture and `../tasks.md` for the implementation tasks.
 
 ### Endpoints
 - `GET  /api/v1/health` — uptime probe (public)

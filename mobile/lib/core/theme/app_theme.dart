@@ -5,105 +5,105 @@ import 'app_colors.dart';
 
 class AppTheme {
   static TextTheme _textTheme(AppColors c) => TextTheme(
-        displayLarge: GoogleFonts.inter(
+        displayLarge: GoogleFonts.readexPro(
           fontSize: 34,
           fontWeight: FontWeight.w500,
           height: 42 / 34,
           letterSpacing: -0.03,
           color: c.onBackground,
         ),
-        displayMedium: GoogleFonts.inter(
+        displayMedium: GoogleFonts.readexPro(
           fontSize: 28,
           fontWeight: FontWeight.w500,
           height: 36 / 28,
           letterSpacing: -0.03,
           color: c.onBackground,
         ),
-        displaySmall: GoogleFonts.inter(
+        displaySmall: GoogleFonts.readexPro(
           fontSize: 24,
           fontWeight: FontWeight.w500,
           height: 32 / 24,
           letterSpacing: -0.02,
           color: c.onBackground,
         ),
-        headlineLarge: GoogleFonts.inter(
+        headlineLarge: GoogleFonts.readexPro(
           fontSize: 22,
           fontWeight: FontWeight.w500,
           height: 30 / 22,
           letterSpacing: -0.02,
           color: c.onBackground,
         ),
-        headlineMedium: GoogleFonts.inter(
+        headlineMedium: GoogleFonts.readexPro(
           fontSize: 20,
           fontWeight: FontWeight.w500,
           height: 28 / 20,
           letterSpacing: -0.01,
           color: c.onBackground,
         ),
-        headlineSmall: GoogleFonts.inter(
+        headlineSmall: GoogleFonts.readexPro(
           fontSize: 18,
           fontWeight: FontWeight.w500,
           height: 26 / 18,
           letterSpacing: -0.01,
           color: c.onBackground,
         ),
-        titleLarge: GoogleFonts.inter(
+        titleLarge: GoogleFonts.readexPro(
           fontSize: 16,
           fontWeight: FontWeight.w500,
           height: 24 / 16,
           letterSpacing: 0,
           color: c.onBackground,
         ),
-        titleMedium: GoogleFonts.inter(
+        titleMedium: GoogleFonts.readexPro(
           fontSize: 14,
           fontWeight: FontWeight.w500,
           height: 20 / 14,
           letterSpacing: 0,
           color: c.onBackground,
         ),
-        titleSmall: GoogleFonts.inter(
+        titleSmall: GoogleFonts.readexPro(
           fontSize: 12,
           fontWeight: FontWeight.w500,
           height: 16 / 12,
           letterSpacing: 0.02,
           color: c.onBackground,
         ),
-        bodyLarge: GoogleFonts.inter(
+        bodyLarge: GoogleFonts.readexPro(
           fontSize: 16,
           fontWeight: FontWeight.w400,
           height: 26 / 16,
           letterSpacing: 0,
           color: c.onSurfaceVariant,
         ),
-        bodyMedium: GoogleFonts.inter(
+        bodyMedium: GoogleFonts.readexPro(
           fontSize: 14,
           fontWeight: FontWeight.w400,
           height: 22 / 14,
           letterSpacing: 0,
           color: c.onSurfaceVariant,
         ),
-        bodySmall: GoogleFonts.inter(
+        bodySmall: GoogleFonts.readexPro(
           fontSize: 12,
           fontWeight: FontWeight.w400,
           height: 18 / 12,
           letterSpacing: 0,
           color: c.onSurfaceVariant,
         ),
-        labelLarge: GoogleFonts.inter(
+        labelLarge: GoogleFonts.readexPro(
           fontSize: 14,
           fontWeight: FontWeight.w500,
           height: 20 / 14,
           letterSpacing: 0.02,
           color: c.onBackground,
         ),
-        labelMedium: GoogleFonts.inter(
+        labelMedium: GoogleFonts.readexPro(
           fontSize: 12,
           fontWeight: FontWeight.w500,
           height: 16 / 12,
           letterSpacing: 0.02,
           color: c.onSurfaceVariant,
         ),
-        labelSmall: GoogleFonts.inter(
+        labelSmall: GoogleFonts.readexPro(
           fontSize: 11,
           fontWeight: FontWeight.w500,
           height: 16 / 11,

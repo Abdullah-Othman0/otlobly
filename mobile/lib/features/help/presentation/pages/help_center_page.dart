@@ -27,12 +27,12 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
   final List<FAQItem> _faqs = [
     FAQItem(
       question: 'How do I place an order?',
-      answer: 'Chat with Zo in Arabic or English. Tell it what you\'re craving ("عايز كشري", "something spicy") and it suggests one dish at a time. Say yes to add it, then confirm the order.',
+      answer: 'Chat with Otlobly in Arabic or English. Tell it what you\'re craving ("عايز كشري", "something spicy") and it suggests one dish at a time. Say yes to add it, then confirm the order.',
       category: 'Orders',
     ),
     FAQItem(
-      question: 'Why does Zo ask for my location?',
-      answer: 'Restaurants only deliver within a few kilometres. Zo uses your delivery pin to show only kitchens that can reach you and are open right now.',
+      question: 'Why does Otlobly ask for my location?',
+      answer: 'Restaurants only deliver within a few kilometres. Otlobly uses your delivery pin to show only kitchens that can reach you and are open right now.',
       category: 'Delivery',
     ),
     FAQItem(
@@ -72,7 +72,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
     ),
     FAQItem(
       question: 'Which areas do you deliver to?',
-      answer: 'We are piloting in selected Cairo neighbourhoods. If Zo says no restaurant delivers to you yet, we are not in your area yet.',
+      answer: 'We are piloting in selected Cairo neighbourhoods. If Otlobly says no restaurant delivers to you yet, we are not in your area yet.',
       category: 'Account',
     ),
   ];

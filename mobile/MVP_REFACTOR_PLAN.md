@@ -90,7 +90,7 @@ Please answer these before I start the refactor:
 1. **App name**  
    The project folder is `otlobly`, the package is `mobile`, and the current app title is `Culinare Chat`. Which name should appear in the UI?
 
-   USER NOTE: the app name must be zawq. apply in all places.
+   USER NOTE: the app name must be Otlobly (اطلبلي). apply in all places.
 
 2. **Auth method**  
    Do you want email + password only, or also phone OTP? For MVP I recommend email + password only.

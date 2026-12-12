@@ -1,4 +1,4 @@
--- Zawq real schema (architecture v2). Run in Supabase SQL editor.
+-- Otlobly real schema (architecture v2). Run in Supabase SQL editor.
 -- Auth: disable "Confirm email" for instant sign-up login.
 -- Optional: set Edge Function secrets OPENAI_API_KEY + OPENAI_BASE_URL for LLM extract/explain.
 
@@ -420,7 +420,7 @@ grant execute on function public.set_recommendation_outcome(uuid, text) to authe
 -- ─── seed: one Cairo neighborhood kitchen ───────────────────
 insert into public.restaurants (id, name, location, price_level, delivery_mode)
 values
-  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Zawq Kitchen',
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Otlobly Kitchen',
    ST_SetSRID(ST_MakePoint(31.2357, 30.0444), 4326)::geography, 2, 'self_delivery'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Maadi Spice House',
    ST_SetSRID(ST_MakePoint(31.2500, 29.9600), 4326)::geography, 2, 'self_delivery')

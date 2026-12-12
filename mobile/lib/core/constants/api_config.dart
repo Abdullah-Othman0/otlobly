@@ -1,4 +1,4 @@
-/// Base URL of the Zawq backend (server/, deployed as the `api` Edge Function).
+/// Base URL of the Otlobly backend (server/, deployed as the `api` Edge Function).
 /// Prod (default): https://knrungpdpcabluwhktta.supabase.co/functions/v1/api
 /// Local NestJS: --dart-define=API_BASE=http://localhost:3000/api/v1
 ///               (Android emulator: http://10.0.2.2:3000/api/v1)

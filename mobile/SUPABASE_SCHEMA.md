@@ -1,4 +1,4 @@
-# Zawq — Supabase (real architecture)
+# Otlobly — Supabase (real architecture)
 
 **Source of truth:** `../supabase/schema.sql`
 

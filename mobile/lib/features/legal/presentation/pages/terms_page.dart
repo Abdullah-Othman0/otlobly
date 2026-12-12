@@ -18,11 +18,11 @@ class _TermsPageState extends State<TermsPage> {
   final List<TermSection> _sections = [
     TermSection(
       title: '1. Acceptance of Terms',
-      content: 'By accessing or using zawq ("the Service"), you agree to be bound by these Terms of Service ("Terms"). If you disagree with any part of the Terms, you may not access the Service.',
+      content: 'By accessing or using Otlobly ("the Service"), you agree to be bound by these Terms of Service ("Terms"). If you disagree with any part of the Terms, you may not access the Service.',
     ),
     TermSection(
       title: '2. Description of Service',
-      content: 'zawq is a food ordering platform that connects users with local restaurants through an AI-powered conversational interface. We facilitate the ordering, payment, and delivery of food from partner restaurants. We are not a restaurant and do not prepare food.',
+      content: 'Otlobly is a food ordering platform that connects users with local restaurants through an AI-powered conversational interface. We facilitate the ordering, payment, and delivery of food from partner restaurants. We are not a restaurant and do not prepare food.',
     ),
     TermSection(
       title: '3. User Accounts',
@@ -46,7 +46,7 @@ class _TermsPageState extends State<TermsPage> {
     ),
     TermSection(
       title: '8. Intellectual Property',
-      content: 'The Service, including its original content, features, and functionality, is owned by zawq and is protected by international copyright, trademark, patent, and trade secret laws. Our trademarks and trade dress may not be used without prior written consent.',
+      content: 'The Service, including its original content, features, and functionality, is owned by Otlobly and is protected by international copyright, trademark, patent, and trade secret laws. Our trademarks and trade dress may not be used without prior written consent.',
     ),
     TermSection(
       title: '9. Privacy',
@@ -58,11 +58,11 @@ class _TermsPageState extends State<TermsPage> {
     ),
     TermSection(
       title: '11. Limitation of Liability',
-      content: 'TO THE MAXIMUM EXTENT PERMITTED BY LAW, ZAWQ SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING LOSS OF PROFITS, DATA, OR GOODWILL. OUR TOTAL LIABILITY SHALL NOT EXCEED THE AMOUNT YOU PAID IN THE LAST 12 MONTHS.',
+      content: 'TO THE MAXIMUM EXTENT PERMITTED BY LAW, OTLOBLY SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING LOSS OF PROFITS, DATA, OR GOODWILL. OUR TOTAL LIABILITY SHALL NOT EXCEED THE AMOUNT YOU PAID IN THE LAST 12 MONTHS.',
     ),
     TermSection(
       title: '12. Indemnification',
-      content: 'You agree to defend, indemnify, and hold harmless zawq and its officers, directors, employees, and agents from any claims, damages, or expenses arising from your use of the Service, violation of these Terms, or violation of any rights of third parties.',
+      content: 'You agree to defend, indemnify, and hold harmless Otlobly and its officers, directors, employees, and agents from any claims, damages, or expenses arising from your use of the Service, violation of these Terms, or violation of any rights of third parties.',
     ),
     TermSection(
       title: '13. Governing Law',
@@ -74,7 +74,7 @@ class _TermsPageState extends State<TermsPage> {
     ),
     TermSection(
       title: '15. Contact Us',
-      content: 'If you have any questions about these Terms, please contact us at:\n\nzawq, Inc.\n123 Market Street, Suite 400\nSan Francisco, CA 94105\n\nEmail: legal@zawq.app\nPhone: 1-800-ZAWQ',
+      content: 'If you have any questions about these Terms, please contact us at:\n\nOtlobly, Inc.\n123 Market Street, Suite 400\nSan Francisco, CA 94105\n\nEmail: legal@otlobly.app\nPhone: 1-800-OTLOBLY',
     ),
   ];
 
