@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/brand_mark.dart';
 import '../../../settings/cubit/theme_cubit.dart';
 import '../../cubit/chat_cubit.dart';
 
@@ -24,26 +25,12 @@ class ChatSidebar extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
               child: Row(
                 children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: c.primary,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        Icons.restaurant_menu_rounded,
-                        color: Color(0xFFFFFFFF),
-                        size: 17,
-                      ),
-                    ),
-                  ),
+                  const BrandMark(size: 30),
                   const SizedBox(width: 10),
                   Text(
                     'اطلبلي',
                     style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w700,
                       color: c.onBackground,
                     ),
                   ),
