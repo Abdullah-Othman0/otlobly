@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Zawq",
+  title: "Privacy Policy — Otlobly",
 };
 
 // DRAFT. Fill every [BRACKET] and have it read by someone who knows Egyptian
@@ -16,8 +16,8 @@ export default function PrivacyPage() {
 
       <section className="mt-8 space-y-3">
         <p>
-          Zawq (&quot;we&quot;) is operated by [COMPANY NAME], [ADDRESS], Cairo,
-          Egypt. This policy explains what we collect when you use the Zawq app
+          Otlobly (&quot;we&quot;) is operated by [COMPANY NAME], [ADDRESS], Cairo,
+          Egypt. This policy explains what we collect when you use the Otlobly app
           and why.
         </p>
       </section>
@@ -61,7 +61,7 @@ export default function PrivacyPage() {
           number, address and delivery pin so it can deliver.
         </li>
         <li>
-          <b>Service providers</b> that run Zawq for us: Supabase (database and
+          <b>Service providers</b> that run Otlobly for us: Supabase (database and
           sign-in), Render (servers), OpenRouter (AI that reads your chat
           messages to understand what you want) and Telegram (order alerts to
           restaurants).

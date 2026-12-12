@@ -17,7 +17,7 @@ const offlineLlm = { enabled: false } as unknown as LlmService;
 const candidate = (id: string, name: string): Candidate => ({
   menu_item_id: id,
   restaurant_id: 'r1',
-  restaurant_name: 'Zawq Kitchen',
+  restaurant_name: 'Otlobly Kitchen',
   name,
   description: 'd',
   image_url: '',
@@ -34,7 +34,7 @@ const delivery = {
   coverage: () => Promise.resolve('ok'),
   quote: () =>
     Promise.resolve({
-      restaurant_name: 'Zawq Kitchen',
+      restaurant_name: 'Otlobly Kitchen',
       in_range: true,
       open: true,
       distance_km: 2,

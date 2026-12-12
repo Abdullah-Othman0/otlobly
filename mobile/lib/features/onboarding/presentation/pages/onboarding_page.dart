@@ -49,20 +49,20 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
     final slides = [
       _SlideData(
-        title: 'Meet Zo',
-        description: 'Zawq\'s AI concierge learns what you love and finds the perfect food every time.',
+        title: 'Meet Otlobly',
+        description: 'Otlobly\'s AI concierge learns what you love and finds the perfect food every time.',
         icon: Icons.smart_toy_rounded,
         illustrationColor: c.primary,
       ),
       _SlideData(
         title: 'Chat to Order',
-        description: 'Just say what you\'re craving. Zo suggests, you approve, and the order is placed.',
+        description: 'Just say what you\'re craving. Otlobly suggests, you approve, and the order is placed.',
         icon: Icons.chat_bubble_outline_rounded,
         illustrationColor: c.secondary,
       ),
       _SlideData(
         title: 'Fast & Personal',
-        description: 'No endless menus. Zo uses your taste and dietary needs to decide in seconds.',
+        description: 'No endless menus. Otlobly uses your taste and dietary needs to decide in seconds.',
         icon: Icons.favorite_outline_rounded,
         illustrationColor: c.tertiary,
       ),

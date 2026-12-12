@@ -105,8 +105,8 @@ async function llmVector(
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
-      "HTTP-Referer": Deno.env.get("OPENROUTER_REFERER") ?? "https://zawq.app",
-      "X-Title": Deno.env.get("OPENROUTER_TITLE") ?? "Zawq",
+      "HTTP-Referer": Deno.env.get("OPENROUTER_REFERER") ?? "https://otlobly.app",
+      "X-Title": Deno.env.get("OPENROUTER_TITLE") ?? "Otlobly",
     },
     body: JSON.stringify({
       model,

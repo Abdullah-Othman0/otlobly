@@ -219,7 +219,7 @@ export class TelegramService {
   async replyWithChatId(chatId: string): Promise<void> {
     await this.call('sendMessage', {
       chat_id: chatId,
-      text: `Zawq orders bot.\nThis chat ID: <code>${esc(chatId)}</code>\nSend it to the Zawq team to start receiving orders here.`,
+      text: `Otlobly orders bot.\nThis chat ID: <code>${esc(chatId)}</code>\nSend it to the Otlobly team to start receiving orders here.`,
       parse_mode: 'HTML',
     });
   }

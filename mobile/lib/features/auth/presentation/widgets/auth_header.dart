@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/brand_mark.dart';
 
 class AuthHeader extends StatelessWidget {
   const AuthHeader({super.key});
@@ -12,26 +13,12 @@ class AuthHeader extends StatelessWidget {
 
     return Column(
       children: [
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: c.primary,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: const Center(
-            child: Icon(
-              Icons.restaurant_menu_rounded,
-              color: Color(0xFFFFFFFF),
-              size: 28,
-            ),
-          ),
-        ),
+        const BrandMark(size: 56),
         const SizedBox(height: 16),
         Text(
-          'zawq',
+          'اطلبلي',
           style: theme.textTheme.displaySmall?.copyWith(
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w700,
             color: c.onBackground,
             letterSpacing: -0.03,
           ),

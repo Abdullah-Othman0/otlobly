@@ -1,4 +1,4 @@
-# Zawq — Backend Plan
+# Otlobly — Backend Plan
 
 **Goal:** move the chat + LLM brain off Supabase onto your own NestJS server; keep simple CRUD on Supabase; host the Nest server on Render free tier; migrate to VPS/paid only when real users arrive.
 
@@ -8,7 +8,7 @@ Principle: **Simple, Lovable, Complete (SLC)** + ponytail ladder (reuse > stdlib
 
 ## 1. Current state (read from the repo)
 
-### Mobile (`mobile/`, Flutter, app name = `zawq`)
+### Mobile (`mobile/`, Flutter, app name = `Otlobly`)
 Talks to Supabase directly for everything today:
 - **Auth** — `supabase_flutter` (email/password). `mobile/lib/features/auth/data/auth_repository.dart`.
 - **Tables** — `chat_sessions`, `chat_messages`, `orders`, `order_items` direct inserts/selects.
@@ -127,7 +127,7 @@ Future SSE upgrade (`Accept: text/event-stream`) on the same path drops in witho
 - **LLM output validated before use.** Re-use `parseJsonObject` from `recommend/index.ts:249` (strip fences, slice `{…}`), then validate shape (tags is string[], memory is `{type, value}[]`). On parse failure, fall through to rules. Cap any LLM text written to `chat_messages.content` at 1000 chars.
 - **Per-user rate limit.** `@nestjs/throttler` `@Throttle({ default: { limit: 10, ttl: 60_000 } })` on `ChatController`. Tune via env. Defends LLM cost abuse.
 - **LLM timeout + abort.** `AbortSignal.timeout(12_000)` on `fetch` → fall back to rules + template (existing pattern). Never hang the request.
-- **CORS env allowlist, not `*`.** `CORS_ORIGIN=https://app.zawq.app,https://staging.zawq.app,http://localhost:*`. Mobile native requests bypass CORS but tightening hurts nothing; protects any future web client.
+- **CORS env allowlist, not `*`.** `CORS_ORIGIN=https://app.otlobly.app,https://staging.otlobly.app,http://localhost:*`. Mobile native requests bypass CORS but tightening hurts nothing; protects any future web client.
 - **`helmet`.** One line.
 - **No PII in logs.** Truncate `content` to 40 chars in logs. Never log the JWT, full email, or LLM key.
 - **Secrets via Render dashboard.** Not in repo. `server/.env.example` documents keys with placeholder values.
@@ -239,7 +239,7 @@ Future SSE upgrade (`Accept: text/event-stream`) on the same path drops in witho
 
 **Render Starter ($7/mo)** when:
 - Cold starts show up in real user sessions
-- Custom domain `api.zawq.app` is needed
+- Custom domain `api.otlobly.app` is needed
 - 2+ instances (autoscale) or background jobs are required
 
 **VPS (Hetzner/Contabo $5–10/mo)** when:
@@ -281,7 +281,7 @@ Future SSE upgrade (`Accept: text/event-stream`) on the same path drops in witho
 
 ## 13. Summary in two paragraphs
 
-For Zawq at this stage, **Render free web service is the choice without hesitation**: the only thing that needs to run on the server is the AI+ranking loop (the existing `recommend` edge function body). Everything else Supabase already does for free with RLS as the trust boundary — we'd only burn Render CPU and free-tier hours proxying it for no security gain. The mobile app keeps `supabase_flutter` for sign-in/sign-up and continues its existing direct calls for sessions list, messages history, orders, onboarding writes, and recommendation outcomes; only the one slow LLM-bound call moves to NestJS as `POST /api/v1/chat/sessions/:id/messages`.
+For Otlobly at this stage, **Render free web service is the choice without hesitation**: the only thing that needs to run on the server is the AI+ranking loop (the existing `recommend` edge function body). Everything else Supabase already does for free with RLS as the trust boundary — we'd only burn Render CPU and free-tier hours proxying it for no security gain. The mobile app keeps `supabase_flutter` for sign-in/sign-up and continues its existing direct calls for sessions list, messages history, orders, onboarding writes, and recommendation outcomes; only the one slow LLM-bound call moves to NestJS as `POST /api/v1/chat/sessions/:id/messages`.
 
 The port is the smallest diff that buys the largest win: the LLM key leaves the client, the publishable key can never be abused to spend LLM money, and the app now single-source-depends on **your own server** for everything user-facing that costs real money. Security = JWT verify + `user_id` from `req.user` only + `class-validator` DTOs + per-user throttle + LLM timeout + abort. Performance = stay on the existing indexed `rank_menu_items` RPC, abort on LLM timeout, ping `/health` to fight cold starts. Scalability = stateless NestJS, no in-memory state, scale-out with one env var later. SLC = three modules, two endpoints, every mobile action still works end-to-end, with SSE upgrade as a no-API-change phase 2.
 

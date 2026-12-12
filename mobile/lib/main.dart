@@ -28,7 +28,7 @@ class App extends StatelessWidget {
       child: BlocBuilder<ThemeCubit, ThemeState>(
         builder: (context, state) {
           return MaterialApp.router(
-            title: 'zawq',
+            title: 'Otlobly',
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             themeMode: state.mode,

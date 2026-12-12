@@ -1,11 +1,11 @@
 {
-    "name": "mobile",
-    "short_name": "mobile",
+    "name": "اطلبلي",
+    "short_name": "اطلبلي",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFF7EC",
+    "theme_color": "#E8492F",
+    "description": "Otlobly (اطلبلي): tell it what you crave and it orders for you.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

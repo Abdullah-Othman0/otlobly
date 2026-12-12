@@ -88,7 +88,7 @@ class SupabaseChatService {
         }),
       ).timeout(const Duration(seconds: 60));
     } on TimeoutException {
-      throw Exception('Zo is still waking up. Give it a moment and try again.');
+      throw Exception('Otlobly is still waking up. Give it a moment and try again.');
     }
 
     if (res.statusCode == 401) {
@@ -96,7 +96,7 @@ class SupabaseChatService {
     }
     // Any 2xx: NestJS answers POST with 201 by default, not 200.
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Zo could not answer just now (${res.statusCode}). Try again.');
+      throw Exception('Otlobly could not answer just now (${res.statusCode}). Try again.');
     }
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (body['error'] != null) throw Exception(body['error'].toString());
@@ -273,7 +273,7 @@ class SupabaseChatService {
       final createdAt = DateTime.parse(r['created_at'] as String).toLocal();
       final restaurantName =
           (r['restaurants'] is Map ? r['restaurants']['name'] as String? : null) ??
-              'Zawq';
+              'Otlobly';
       return app.Order(
         id: r['id'].toString(),
         orderId: (r['id'] as String).substring(0, 8).toUpperCase(),
@@ -319,7 +319,7 @@ class SupabaseChatService {
         ChatMessage(
           id: uuid.v4(),
           content:
-              'Hi, I\'m Zo. 🍽️\nTell me what you\'re craving and I\'ll find the perfect food for you.',
+              'Hi, I\'m Otlobly. 🍽️\nTell me what you\'re craving and I\'ll find the perfect food for you.',
           sender: MessageSender.assistant,
           type: MessageType.text,
           timestamp: DateTime.now().subtract(const Duration(minutes: 1)),

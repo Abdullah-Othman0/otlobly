@@ -175,7 +175,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ).animate().fadeIn(duration: 350.ms, delay: 400.ms),
           const SizedBox(height: 40),
           Text(
-            'zawq v1.0.0',
+            'Otlobly v1.0.0',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
               color: c.onSurfaceVariant.withValues(alpha: 0.5),

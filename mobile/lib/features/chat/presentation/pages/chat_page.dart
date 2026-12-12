@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/brand_mark.dart';
 import '../../cubit/chat_cubit.dart';
 import '../../data/chat_models.dart';
 import '../widgets/chat_bubble.dart';
@@ -204,21 +205,7 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: c.primary,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Center(
-                child: Icon(
-                  Icons.restaurant_menu_rounded,
-                  color: Color(0xFFFFFFFF),
-                  size: 28,
-                ),
-              ),
-            ),
+            const BrandMark(size: 56),
             const SizedBox(height: 24),
             Text(
               'What are you craving?',
@@ -230,7 +217,7 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'Zo suggests, you approve, and the order is placed.',
+              'Otlobly suggests, you approve, and the order is placed.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: c.textMuted,
               ),

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/constants/supabase_config.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/brand_mark.dart';
 import '../../../auth/cubit/auth_cubit.dart';
 import '../../../onboarding/presentation/pages/onboarding_page.dart';
 import '../../../onboarding/presentation/pages/taste_onboarding_page.dart';
@@ -95,21 +96,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                 builder: (context, child) {
                   return Transform.scale(
                     scale: _logoController.value,
-                    child: Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: c.primary,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          Icons.restaurant_menu_rounded,
-                          color: c.onPrimary,
-                          size: 30,
-                        ),
-                      ),
-                    ),
+                    child: const BrandMark(size: 64),
                   );
                 },
               ),
@@ -124,9 +111,9 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                       child: Column(
                         children: [
                           Text(
-                            'zawq',
+                            'اطلبلي',
                             style: theme.textTheme.displayMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w700,
                               color: c.onBackground,
                               letterSpacing: -0.03,
                             ),

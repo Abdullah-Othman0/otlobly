@@ -5,9 +5,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Zawq</string>
+	<string>اطلبلي</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Zawq uses your location to place the delivery pin and show restaurants that deliver to you.</string>
+	<string>Otlobly uses your location to place the delivery pin and show restaurants that deliver to you.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
