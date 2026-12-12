@@ -33,7 +33,7 @@ export default function PrivacyPage() {
           building, floor, apartment and landmark.
         </li>
         <li>
-          <b>Chat and preferences:</b> the messages you send to Zo and the
+          <b>Chat and preferences:</b> the messages you send to Otlobly and the
           tastes, dislikes and budget you tell it, so it can suggest food you
           like.
         </li>
