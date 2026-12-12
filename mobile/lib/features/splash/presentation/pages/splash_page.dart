@@ -120,7 +120,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            'Your AI food concierge',
+                            'قول عايز تاكل إيه',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: c.onSurfaceVariant,
                             ),
@@ -148,7 +148,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'Loading your experience...',
+                          'ثانية واحدة…',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: c.onSurfaceVariant.withValues(alpha: 0.6),
                           ),

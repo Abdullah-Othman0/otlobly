@@ -19,6 +19,7 @@ interface SendArgs {
   action?: Action;
   args?: DecisionArgs;
   silent?: boolean;
+  replay?: boolean;
 }
 
 interface CandidateResult {
@@ -64,7 +65,7 @@ export class ChatService {
     await this.conversation.ensureUser(userId, email);
 
     const decision = await this.decide(args, state, sessionId);
-    if (!silent) {
+    if (!silent && !args.replay) {
       await this.conversation.appendMessage({
         userId,
         sessionId,

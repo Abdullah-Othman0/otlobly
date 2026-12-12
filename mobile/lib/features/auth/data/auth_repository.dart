@@ -13,7 +13,17 @@ class AuthRepository {
   Future<bool> isAuthenticated() async {
     if (_simulatorMode) return false;
     final session = _auth!.currentSession;
-    return session != null && !session.isExpired;
+    if (session == null) return false;
+    if (!session.isExpired) return true;
+    // The access token lives an hour; the refresh token is what keeps someone
+    // signed in. Treating an expired access token as signed out logged people
+    // out every time they opened the app after an hour away.
+    try {
+      final refreshed = await _auth!.refreshSession();
+      return refreshed.session != null;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> signIn(String email, String password) async {
@@ -30,7 +40,7 @@ class AuthRepository {
       data: fullName != null ? {'full_name': fullName} : null,
     );
     if (response.user == null) {
-      throw const AuthException('Sign up failed. Please try again.');
+      throw const AuthException('مقدرتش أعمل الحساب. جرب تاني.');
     }
     await _ensureUserRow(fullName: fullName);
   }

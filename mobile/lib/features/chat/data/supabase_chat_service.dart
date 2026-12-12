@@ -61,6 +61,7 @@ class SupabaseChatService {
     String? action,
     Map<String, dynamic>? args,
     bool silent = false,
+    bool replay = false,
   }) async {
     if (!_isLive) return null;
     final c = client;
@@ -85,18 +86,20 @@ class SupabaseChatService {
           if (action != null) 'action': action,
           if (args != null) 'args': args,
           if (silent) 'silent': true,
+          // A retry of a turn the server already logged: don't log it twice.
+          if (replay) 'replay': true,
         }),
       ).timeout(const Duration(seconds: 60));
     } on TimeoutException {
-      throw Exception('Otlobly is still waking up. Give it a moment and try again.');
+      throw Exception('النت بطيء أو السيرفر لسه بيصحى. جرب تاني كمان شوية.');
     }
 
     if (res.statusCode == 401) {
-      throw Exception('Your session expired. Please sign in again.');
+      throw Exception('الجلسة خلصت. سجل دخول تاني.');
     }
     // Any 2xx: NestJS answers POST with 201 by default, not 200.
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Otlobly could not answer just now (${res.statusCode}). Try again.');
+      throw Exception('حصلت مشكلة ومقدرتش أرد دلوقتي (${res.statusCode}). جرب تاني.');
     }
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (body['error'] != null) throw Exception(body['error'].toString());
@@ -116,7 +119,7 @@ class SupabaseChatService {
     }
 
     return ZoRemoteResult(
-      message: data['message'] as String? ?? 'Here is something you might like.',
+      message: data['message'] as String? ?? 'جرب ده، ممكن يعجبك.',
       // The agent decides what this turn is: a dish, an order draft, or talk.
       type: _parseType(data['type'] as String? ?? (food != null ? 'food_card' : 'text')),
       phase: data['state'] as String? ?? '',
@@ -319,14 +322,14 @@ class SupabaseChatService {
         ChatMessage(
           id: uuid.v4(),
           content:
-              'Hi, I\'m Otlobly. 🍽️\nTell me what you\'re craving and I\'ll find the perfect food for you.',
+              'أهلا! قولي نفسك في إيه وأنا أدورلك على أحسن حاجة قريبة منك.',
           sender: MessageSender.assistant,
           type: MessageType.text,
           timestamp: DateTime.now().subtract(const Duration(minutes: 1)),
         ),
         ChatMessage(
           id: uuid.v4(),
-          content: 'Try: "I want something spicy", "burger under 300" or "عايز كشري".',
+          content: 'جرب: "عايز حاجة حراقة" أو "برجر بأقل من 200" أو "عايز كشري".',
           sender: MessageSender.assistant,
           type: MessageType.text,
           timestamp: DateTime.now(),
