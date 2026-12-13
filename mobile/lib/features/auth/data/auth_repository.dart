@@ -19,7 +19,7 @@ class AuthRepository {
     // signed in. Treating an expired access token as signed out logged people
     // out every time they opened the app after an hour away.
     try {
-      final refreshed = await _auth!.refreshSession();
+      final refreshed = await _auth.refreshSession();
       return refreshed.session != null;
     } catch (_) {
       return false;

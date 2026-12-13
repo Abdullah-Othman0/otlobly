@@ -115,7 +115,7 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
             ),
             const SizedBox(height: 12),
             Text(
-              'أول ما تطلب، طلبك هيظهر هنا'
+              'أول ما تطلب، طلبك هيظهر هنا',
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: c.onSurfaceVariant,
               ),
