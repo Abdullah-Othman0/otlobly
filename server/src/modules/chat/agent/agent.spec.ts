@@ -116,6 +116,41 @@ describe('DeciderService rules (no LLM)', () => {
   it('searches when asked for another option but nothing was shown yet', () => {
     expect(decide('another one', initialState()).action).toBe('SEARCH_FOOD');
   });
+
+  const drafting = (): ConversationState => ({
+    ...viewing(),
+    phase: 'BUILDING_ORDER',
+    cart: [
+      {
+        menu_item_id: 'a',
+        name: 'Koshari',
+        price: 12,
+        qty: 1,
+        image_url: '',
+        category: 'Mains',
+      },
+    ],
+  });
+
+  it('does not place the order on "عايز اطلب كمان بيبسي"', () => {
+    expect(decide('عايز اطلب كمان بيبسي', drafting()).action).not.toBe(
+      'CONFIRM_ORDER',
+    );
+  });
+
+  it('places the order on "اطلبه" or a bare "اطلب"', () => {
+    expect(decide('اطلبه', drafting()).action).toBe('CONFIRM_ORDER');
+    expect(decide('اطلب', drafting()).action).toBe('CONFIRM_ORDER');
+  });
+
+  it('does not cancel the order on "بلاش بصل"', () => {
+    expect(decide('بلاش بصل', drafting()).action).not.toBe('CANCEL_ORDER');
+  });
+
+  it('cancels on "بلاش" alone or "الغي الطلب"', () => {
+    expect(decide('بلاش', drafting()).action).toBe('CANCEL_ORDER');
+    expect(decide('الغي الطلب', drafting()).action).toBe('CANCEL_ORDER');
+  });
 });
 
 describe('ActionsService transitions', () => {
@@ -311,6 +346,17 @@ describe('search stops repeating itself', () => {
     });
     expect(calls.length).toBeGreaterThan(1);
     expect(result.view.food).not.toBeNull();
+    // The stand-in dish is flagged so the reply says sushi wasn't found.
+    expect(result.note).toBe('no_match');
+  });
+
+  it('does not flag a search that found what was asked for', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: initialState(),
+      args: { query: 'kofta' },
+    });
+    expect(result.note).toBeUndefined();
   });
 });
 

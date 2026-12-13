@@ -1,6 +1,6 @@
 /// Egyptian pounds as Cairo menus print them: whole pounds, piastres only
-/// when there are any. `egp(120)` → "EGP 120", `egp(12.5)` → "EGP 12.50".
+/// when there are any. `egp(120)` → "120 جنيه", `egp(12.5)` → "12.50 جنيه".
 String egp(num amount) {
   final whole = amount == amount.roundToDouble();
-  return 'EGP ${whole ? amount.round() : amount.toStringAsFixed(2)}';
+  return '${whole ? amount.round() : amount.toStringAsFixed(2)} جنيه';
 }

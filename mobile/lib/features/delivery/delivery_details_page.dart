@@ -13,8 +13,13 @@ import '../../core/constants/supabase_config.dart';
 /// when the two disagree (ordering "from home" while standing elsewhere).
 ///
 /// Pops `true` once saved, so the chat can retry the turn that needed it.
+///
+/// [pinOnly]: opened from a search, before any dish. Only the pin is required
+/// then; phone and address can wait until the customer places an order.
 class DeliveryDetailsPage extends StatefulWidget {
-  const DeliveryDetailsPage({super.key});
+  const DeliveryDetailsPage({super.key, this.pinOnly = false});
+
+  final bool pinOnly;
 
   @override
   State<DeliveryDetailsPage> createState() => _DeliveryDetailsPageState();
@@ -36,6 +41,7 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
   Position? _gps;
   bool _locating = false;
   bool _saving = false;
+  late bool _pinOnly = widget.pinOnly;
 
   SupabaseClient? get _client =>
       SupabaseConfig.isConfigured ? Supabase.instance.client : null;
@@ -117,7 +123,7 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
     final pos = await _locate();
     if (!mounted) return;
     if (pos == null) {
-      _snack('Turn on location to use your current position.');
+      _snack('شغل الموقع عشان أحدد مكانك.');
       return;
     }
     _map.move(LatLng(pos.latitude, pos.longitude), 17);
@@ -127,7 +133,7 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
     if (!_form.currentState!.validate()) return;
     final client = _client;
     if (client == null) {
-      _snack('Delivery needs a live connection. Try again later.');
+      _snack('محتاج نت عشان أحفظ المكان. جرب تاني.');
       return;
     }
     final pin = _map.camera.center;
@@ -148,9 +154,17 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
       });
       if (mounted) context.pop(true);
     } on PostgrestException catch (e) {
+      // A server that still insists on phone and address: show those fields.
+      if (_pinOnly &&
+          (e.message.contains('invalid phone') ||
+              e.message.contains('address required'))) {
+        setState(() => _pinOnly = false);
+        _snack('محتاج رقمك وعنوانك كمان عشان أحفظ المكان.');
+        return;
+      }
       _snack(_friendly(e.message));
     } catch (_) {
-      _snack('Could not save. Check your connection and try again.');
+      _snack('مقدرتش أحفظ. اتأكد من النت وجرب تاني.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -158,11 +172,11 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
 
   String _friendly(String raw) {
     if (raw.contains('outside service area')) {
-      return 'That pin is outside Greater Cairo. Move it to where you are.';
+      return 'المكان ده برة القاهرة الكبرى. حرك الدبوس لمكانك.';
     }
-    if (raw.contains('invalid phone')) return 'Check the phone number.';
-    if (raw.contains('address required')) return 'Add the street and building.';
-    return 'Could not save: $raw';
+    if (raw.contains('invalid phone')) return 'راجع رقم التليفون.';
+    if (raw.contains('address required')) return 'اكتب الشارع ورقم العمارة.';
+    return 'مقدرتش أحفظ: $raw';
   }
 
   void _snack(String text) {
@@ -174,7 +188,7 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Delivery location')),
+      appBar: AppBar(title: const Text('مكان التوصيل')),
       body: _start == null
           ? const Center(child: CircularProgressIndicator())
           : Form(
@@ -216,12 +230,12 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
                             ),
                           ),
                         ),
-                        Positioned(
-                          right: 12,
+                        PositionedDirectional(
+                          end: 12,
                           bottom: 32,
                           child: FloatingActionButton.small(
                             heroTag: 'locate',
-                            tooltip: 'Use my location',
+                            tooltip: 'استخدم موقعي',
                             onPressed: _locating ? null : _recenter,
                             child: _locating
                                 ? const SizedBox(
@@ -243,7 +257,9 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'Move the map so the pin sits on your door. The rider follows the pin.',
+                          _pinOnly
+                              ? 'حرك الخريطة لحد ما الدبوس ييجي على مكانك عشان أوريك المطاعم اللي بتوصلك. الرقم والعنوان تقدر تكتبهم وقت الطلب.'
+                              : 'حرك الخريطة لحد ما الدبوس ييجي على بابك. المندوب هيمشي على الدبوس.',
                           style: theme.textTheme.bodySmall,
                         ),
                         const SizedBox(height: 16),
@@ -251,28 +267,31 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
                           controller: _phone,
                           keyboardType: TextInputType.phone,
                           autofillHints: const [AutofillHints.telephoneNumber],
-                          decoration: const InputDecoration(
-                            labelText: 'Phone',
+                          decoration: InputDecoration(
+                            labelText: _pinOnly ? 'رقم التليفون (اختياري دلوقتي)' : 'رقم التليفون',
                             hintText: '01xxxxxxxxx',
                             prefixIcon: Icon(Icons.phone_outlined),
                           ),
                           validator: (v) {
                             final digits = (v ?? '').replaceAll(' ', '');
+                            if (_pinOnly && digits.isEmpty) return null;
                             return RegExp(r'^\+?[0-9]{8,15}$').hasMatch(digits)
                                 ? null
-                                : 'Enter a phone number the rider can call';
+                                : 'اكتب رقم المندوب يقدر يكلمك عليه';
                           },
                         ),
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: _line,
                           textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'Street and building',
+                          decoration: InputDecoration(
+                            labelText: _pinOnly
+                                ? 'الشارع والعمارة (اختياري دلوقتي)'
+                                : 'الشارع والعمارة',
                             prefixIcon: Icon(Icons.home_outlined),
                           ),
-                          validator: (v) => (v ?? '').trim().isEmpty
-                              ? 'Add the street and building'
+                          validator: (v) => !_pinOnly && (v ?? '').trim().isEmpty
+                              ? 'اكتب الشارع ورقم العمارة'
                               : null,
                         ),
                         const SizedBox(height: 12),
@@ -282,7 +301,7 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
                               child: TextFormField(
                                 controller: _floor,
                                 decoration:
-                                    const InputDecoration(labelText: 'Floor'),
+                                    const InputDecoration(labelText: 'الدور'),
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -290,7 +309,7 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
                               child: TextFormField(
                                 controller: _apartment,
                                 decoration: const InputDecoration(
-                                  labelText: 'Apartment',
+                                  labelText: 'الشقة',
                                 ),
                               ),
                             ),
@@ -300,8 +319,8 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
                         TextFormField(
                           controller: _landmark,
                           decoration: const InputDecoration(
-                            labelText: 'Landmark (optional)',
-                            hintText: 'Next to the pharmacy, blue gate…',
+                            labelText: 'علامة مميزة (اختياري)',
+                            hintText: 'جنب الصيدلية، البوابة الزرقا…',
                             prefixIcon: Icon(Icons.flag_outlined),
                           ),
                         ),
@@ -316,7 +335,7 @@ class _DeliveryDetailsPageState extends State<DeliveryDetailsPage> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Text('Save delivery location'),
+                              : Text(_pinOnly ? 'احفظ المكان' : 'احفظ بيانات التوصيل'),
                         ),
                       ],
                     ),

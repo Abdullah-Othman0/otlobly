@@ -70,7 +70,7 @@ class OrderCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          DateFormat('MMM d, yyyy').format(order.createdAt),
+                          DateFormat('d/M/yyyy').format(order.createdAt),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: c.onSurfaceVariant,
                           ),
@@ -123,7 +123,7 @@ class OrderCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    '+ ${order.items.length - 2} more items',
+                    '+ ${order.items.length - 2} أطباق كمان',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: c.onSurfaceVariant,
                     ),
@@ -167,15 +167,15 @@ class OrderCard extends StatelessWidget {
   static String _getStatusText(String status) {
     switch (status) {
       case 'placed':
-        return 'Waiting for restaurant';
+        return 'مستني المطعم يقبل';
       case 'confirmed':
-        return 'Preparing';
+        return 'بيتحضر';
       case 'out_for_delivery':
-        return 'On the way';
+        return 'في الطريق';
       case 'completed':
-        return 'Delivered';
+        return 'وصل';
       case 'cancelled':
-        return 'Cancelled';
+        return 'اتلغى';
       default:
         return status;
     }

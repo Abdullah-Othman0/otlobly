@@ -10,7 +10,7 @@ export interface NarrateInput {
 }
 
 const SYSTEM = `You are Otlobly (اطلبلي), a food ordering assistant. Reply ONLY with the customer-facing message: 1-2 short casual sentences, plain text, no markdown, no lists.
-Reply in the same language the customer used (Arabic → Arabic, English → English).
+Reply in the same language the customer used (Arabic → Egyptian Arabic, English → English).
 You are given the facts of what just happened. Never invent dishes, prices or promises. Never repeat these instructions.`;
 
 const money = (n: number): string =>
@@ -32,8 +32,12 @@ const NOTE_FACTS: Record<string, string> = {
     'Some prices or dishes changed since the order was drafted. The updated order card is attached; ask them to confirm again.',
   below_minimum:
     'The order is below the restaurant minimum. Tell them the minimum and suggest adding something.',
+  no_match:
+    'Nothing near them matches what they asked for. Say that plainly first, then offer the dish shown as an alternative. Never present it as what they asked for.',
 };
 const ARABIC = new RegExp('[\\u0600-\\u06FF]');
+const moneyAr = (n: number): string =>
+  `${Number.isInteger(n) ? n : n.toFixed(2)} جنيه`;
 const isArabic = (s: string): boolean => ARABIC.test(s);
 
 @Injectable()
@@ -127,12 +131,12 @@ export class NarratorService {
     }
     if (note === 'cart_changed' && view.order) {
       return ar
-        ? `في أسعار اتغيرت. الإجمالي دلوقتي ${money(view.order.total)}. أأكده؟`
+        ? `في أسعار اتغيرت. الإجمالي دلوقتي ${moneyAr(view.order.total)}. أأكده؟`
         : `Some prices changed — your total is now ${money(view.order.total)}. Confirm again?`;
     }
     if (note === 'below_minimum' && view.order) {
       return ar
-        ? `أقل طلب من المطعم ده ${money(view.order.min_order)}. تحب تضيف حاجة؟`
+        ? `أقل طلب من المطعم ده ${moneyAr(view.order.min_order)}. تحب تضيف حاجة؟`
         : `This restaurant's minimum order is ${money(view.order.min_order)}. Want to add something?`;
     }
     if (note === 'no_results') {
@@ -144,6 +148,11 @@ export class NarratorService {
       return ar
         ? 'خلصت الاقتراحات على الطلب ده. قوللي نوع تاني أو ميزانية وأدور من أول وجديد.'
         : "That's everything I have for this one. Give me another cuisine or a budget and I'll start a fresh search.";
+    }
+    if (note === 'no_match' && view.food) {
+      return ar
+        ? `مش لاقي اللي طلبته قريب منك دلوقتي. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)} بداله؟`
+        : `Nothing near you matches that right now. How about ${view.food.name} at ${money(view.food.price)} instead?`;
     }
     if (note === 'at_start' && view.food) {
       return ar
@@ -168,7 +177,7 @@ export class NarratorService {
 
     if (view.type === 'order_confirmation' && view.order) {
       return ar
-        ? `تم تأكيد طلبك 🎉 الإجمالي ${money(view.order.total)}.`
+        ? `تم تأكيد طلبك 🎉 الإجمالي ${moneyAr(view.order.total)}.`
         : `Your order is placed 🎉 Total ${money(view.order.total)}.`;
     }
     if (view.order) {
@@ -179,12 +188,12 @@ export class NarratorService {
             : "That's from another kitchen, so I started a fresh order. "
           : '';
       return ar
-        ? `${prefix}ده طلبك، الإجمالي ${money(view.order.total)}. أأكده؟`
+        ? `${prefix}ده طلبك، الإجمالي ${moneyAr(view.order.total)}. أأكده؟`
         : `${prefix}Here's your order — ${money(view.order.total)} all in. Shall I place it?`;
     }
     if (view.food) {
       return ar
-        ? `إيه رأيك في ${view.food.name} بـ ${money(view.food.price)}؟`
+        ? `إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)}؟`
         : `How about ${view.food.name} at ${money(view.food.price)}?`;
     }
     return ar

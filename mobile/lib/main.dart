@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/di/injection.dart';
 import 'core/router/app_router.dart';
@@ -33,6 +34,10 @@ class App extends StatelessWidget {
             darkTheme: AppTheme.dark,
             themeMode: state.mode,
             debugShowCheckedModeBanner: false,
+            // The app talks Egyptian Arabic, so the whole UI runs right-to-left.
+            locale: const Locale('ar', 'EG'),
+            supportedLocales: const [Locale('ar', 'EG'), Locale('en')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
             routerConfig: appRouter,
           );
         },

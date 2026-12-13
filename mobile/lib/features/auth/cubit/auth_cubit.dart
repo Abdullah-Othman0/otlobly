@@ -40,7 +40,7 @@ class AuthCubit extends Cubit<AuthState> {
       await _preferences.setBool(_staySignedInKey, staySignedIn);
       emit(state.copyWith(status: AuthStatus.authenticated));
     } on AuthException catch (e) {
-      emit(state.copyWith(status: AuthStatus.error, errorMessage: e.message));
+      emit(state.copyWith(status: AuthStatus.error, errorMessage: _arabicAuthError(e.message)));
     } catch (e) {
       emit(state.copyWith(status: AuthStatus.error, errorMessage: e.toString()));
     }
@@ -52,7 +52,7 @@ class AuthCubit extends Cubit<AuthState> {
       await _authRepository.signUp(email, password, fullName: fullName);
       emit(state.copyWith(status: AuthStatus.authenticated));
     } on AuthException catch (e) {
-      emit(state.copyWith(status: AuthStatus.error, errorMessage: e.message));
+      emit(state.copyWith(status: AuthStatus.error, errorMessage: _arabicAuthError(e.message)));
     } catch (e) {
       emit(state.copyWith(status: AuthStatus.error, errorMessage: e.toString()));
     }
@@ -67,5 +67,29 @@ class AuthCubit extends Cubit<AuthState> {
     } catch (e) {
       emit(state.copyWith(status: AuthStatus.error, errorMessage: e.toString()));
     }
+  }
+
+  /// Supabase answers in English; the app doesn't.
+  static String _arabicAuthError(String raw) {
+    final m = raw.toLowerCase();
+    if (m.contains('invalid login credentials')) {
+      return 'الإيميل أو الباسورد غلط.';
+    }
+    if (m.contains('already registered') || m.contains('already been registered')) {
+      return 'الإيميل ده عليه حساب. سجل دخول بدل ما تعمل حساب جديد.';
+    }
+    if (m.contains('email not confirmed')) {
+      return 'أكد الإيميل الأول من الرسالة اللي وصلتك.';
+    }
+    if (m.contains('password should be')) {
+      return 'الباسورد قصير. خليه 6 حروف على الأقل.';
+    }
+    if (m.contains('rate limit') || m.contains('too many')) {
+      return 'محاولات كتير ورا بعض. استنى شوية وجرب تاني.';
+    }
+    if (m.contains('network') || m.contains('socket') || m.contains('failed host lookup')) {
+      return 'مفيش نت. اتأكد من الاتصال وجرب تاني.';
+    }
+    return raw;
   }
 }

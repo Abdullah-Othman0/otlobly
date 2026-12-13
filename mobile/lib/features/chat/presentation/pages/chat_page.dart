@@ -73,7 +73,7 @@ class _ChatPageState extends State<ChatPage> {
           buildWhen: (previous, current) => previous.activeSession != current.activeSession,
           builder: (context, state) {
             return Text(
-              state.activeSession?.title ?? 'New chat',
+              state.activeSession?.title ?? 'محادثة جديدة',
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w500,
                 color: c.onBackground,
@@ -86,7 +86,7 @@ class _ChatPageState extends State<ChatPage> {
           IconButton(
             onPressed: () => context.read<ChatCubit>().startNewChat(),
             icon: Icon(Icons.edit_square, color: c.textMuted, size: 20),
-            tooltip: 'New chat',
+            tooltip: 'محادثة جديدة',
           ),
           const SizedBox(width: 8),
         ],
@@ -156,8 +156,13 @@ class _ChatPageState extends State<ChatPage> {
                             onSetDelivery: busy
                                 ? null
                                 : () async {
-                                    final saved = await context
-                                        .push<bool>('/delivery-details');
+                                    // Before the first dish only the pin is needed; phone
+                                    // and address are asked once there is an order.
+                                    final saved = await context.push<bool>(
+                                      message.orderSummary != null
+                                          ? '/delivery-details'
+                                          : '/delivery-details?pinOnly=1',
+                                    );
                                     if (saved == true) cubit.retryLast();
                                   },
                             onViewOrders:
@@ -189,9 +194,9 @@ class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.onSuggestion});
 
   static const List<String> _suggestions = [
-    'Something spicy',
-    'Vegetarian dinner ideas',
-    'I want a burger',
+    'عايز حاجة حراقة',
+    'عايز كشري',
+    'برجر بأقل من 200'
   ];
 
   @override
@@ -208,7 +213,7 @@ class _EmptyState extends StatelessWidget {
             const BrandMark(size: 56),
             const SizedBox(height: 24),
             Text(
-              'What are you craving?',
+              'نفسك في إيه؟',
               style: theme.textTheme.headlineLarge?.copyWith(
                 color: c.onBackground,
                 letterSpacing: -0.02,
@@ -217,7 +222,7 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'Otlobly suggests, you approve, and the order is placed.',
+              'قول عايز إيه، نرشحلك، ولو عجبك نطلبهولك.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: c.textMuted,
               ),

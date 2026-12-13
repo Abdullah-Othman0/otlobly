@@ -49,6 +49,7 @@ export class ChatController {
       action: dto.action,
       args: dto.args,
       silent: dto.silent ?? false,
+      replay: dto.replay ?? false,
     });
   }
 }

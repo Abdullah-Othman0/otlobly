@@ -49,20 +49,20 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
     final slides = [
       _SlideData(
-        title: 'Meet Otlobly',
-        description: 'Otlobly\'s AI concierge learns what you love and finds the perfect food every time.',
+        title: 'قول نفسك في إيه',
+        description: 'اكتب عايز تاكل إيه بكلامك العادي، وإحنا نرشحلك أكلة من مطعم قريب منك.',
         icon: Icons.smart_toy_rounded,
         illustrationColor: c.primary,
       ),
       _SlideData(
-        title: 'Chat to Order',
-        description: 'Just say what you\'re craving. Otlobly suggests, you approve, and the order is placed.',
+        title: 'اطلب من الشات',
+        description: 'لو الاقتراح عجبك اعتمده، ولو لأ قول غيره. الأوردر بيتعمل من غير قوايم طويلة.',
         icon: Icons.chat_bubble_outline_rounded,
         illustrationColor: c.secondary,
       ),
       _SlideData(
-        title: 'Fast & Personal',
-        description: 'No endless menus. Otlobly uses your taste and dietary needs to decide in seconds.',
+        title: 'كاش عند الاستلام',
+        description: 'حدد مكانك على الخريطة، وادفع للطيار لما الأكل يوصل.',
         icon: Icons.favorite_outline_rounded,
         illustrationColor: c.tertiary,
       ),
@@ -74,13 +74,13 @@ class _OnboardingPageState extends State<OnboardingPage> {
         child: Column(
           children: [
             Align(
-              alignment: Alignment.topRight,
+              alignment: AlignmentDirectional.topEnd,
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: TextButton(
                   onPressed: _done,
                   child: Text(
-                    'Skip',
+                    'تخطي',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: c.onSurfaceVariant,
                     ),
@@ -134,7 +134,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     elevation: 0,
                   ),
                   child: Text(
-                    _currentPage == slides.length - 1 ? 'Get Started' : 'Next',
+                    _currentPage == slides.length - 1 ? 'يلا نبدأ' : 'التالي',
                     style: theme.textTheme.labelLarge,
                   ),
                 ),
