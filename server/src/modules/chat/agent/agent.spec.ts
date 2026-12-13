@@ -9,6 +9,7 @@ import {
   DeliveryProfile,
   DeliveryRepo,
 } from '../repos/delivery.repo';
+import { readMood } from './mood';
 import { Candidate, ConversationState, Quote, initialState } from './state';
 
 const offlineLlm = { enabled: false } as unknown as LlmService;
@@ -307,7 +308,8 @@ describe('search stops repeating itself', () => {
       state: initialState(),
       args: { query: 'I want something spicy' },
     });
-    expect(calls[0].terms).toEqual(['spicy']);
+    expect(calls[0].terms).toContain('spicy');
+    expect(calls[0].terms).not.toContain('want');
     expect(result.view.food?.name).toBe('Spicy Kofta');
   });
 
@@ -531,5 +533,196 @@ describe('delivery rules', () => {
     ).execute('CONFIRM_ORDER', { userId: 'u1', state: drafted(), args: {} });
     expect(created[0].flags).toEqual([]);
     expect(result.view.order?.total).toBe(90);
+  });
+});
+
+describe('mood: ask first, then listen', () => {
+  const config = new ConfigService({ chat: { candidateLimit: 10 } });
+  const menu = [
+    { ...candidate('s', 'Salmon Roll', 400), tags: ['sushi', 'سوشي'] },
+    { ...candidate('l', 'Lentil Soup', 120), tags: ['light', 'soup'] },
+    { ...candidate('b', 'Mixed Grill', 600), tags: ['comfort', 'grill'] },
+    { ...candidate('d', 'Om Ali', 90), tags: ['dessert', 'sweet'] },
+  ];
+  type Opts = {
+    terms?: string[];
+    exclude?: string[];
+    avoid?: string[];
+    maxPrice?: number | null;
+  };
+  const calls: Opts[] = [];
+  const hit = (c: Candidate, w: string) =>
+    c.name.toLowerCase().includes(w) || c.tags.includes(w);
+  const catalog = {
+    rank: (_u: string, limit: number, opts: Opts = {}) => {
+      calls.push(opts);
+      return Promise.resolve(
+        menu
+          .filter((c) => !(opts.exclude ?? []).includes(c.menu_item_id))
+          .filter((c) => !(opts.avoid ?? []).some((w) => hit(c, w)))
+          .filter((c) => opts.maxPrice == null || c.price <= opts.maxPrice)
+          .filter(
+            (c) =>
+              !(opts.terms ?? []).length ||
+              (opts.terms ?? []).some((w) => hit(c, w)),
+          )
+          .slice(0, limit),
+      );
+    },
+    logRecommendations: () => Promise.resolve([]),
+    setOutcome: () => Promise.resolve(),
+  } as unknown as CatalogRepo;
+  const actions = new ActionsService(
+    config,
+    catalog,
+    {} as OrderRepo,
+    fakeDelivery(),
+  );
+  const decide = (message: string, state: ConversationState) =>
+    decider.rules({ message, state, history: [] });
+  const sushiShowing = (): ConversationState => ({
+    ...initialState(),
+    phase: 'VIEWING_RECOMMENDATION',
+    mood_asked: true,
+    candidates: [menu[0]],
+    shown: ['s'],
+  });
+
+  beforeEach(() => (calls.length = 0));
+
+  it('asks about the mood before the first dish when nothing was named', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: initialState(),
+      args: { query: 'عايز اكل' },
+    });
+    expect(result.note).toBe('ask_mood');
+    expect(result.view.food).toBeNull();
+    expect(result.state.awaiting_mood).toBe(true);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('asks only once per conversation', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: { ...initialState(), mood_asked: true },
+      args: { query: 'عايز اكل' },
+    });
+    expect(result.note).not.toBe('ask_mood');
+    expect(result.view.food).not.toBeNull();
+  });
+
+  it('does not ask when they named a dish', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: initialState(),
+      args: { query: 'بفكر ف سوشي' },
+    });
+    expect(result.view.food?.name).toBe('Salmon Roll');
+  });
+
+  it('does not ask when they hand the choice over', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: initialState(),
+      args: { query: 'اقترح انت' },
+    });
+    expect(result.note).toBeUndefined();
+    expect(result.view.food).not.toBeNull();
+  });
+
+  it('a tapped search skips the question', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: initialState(),
+      args: {},
+      tapped: true,
+    });
+    expect(result.view.food).not.toBeNull();
+  });
+
+  it('turns "خفيفة" into catalog words instead of searching the word itself', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: { ...initialState(), awaiting_mood: true, mood_asked: true },
+      args: { query: 'حاجة خفيفة' },
+    });
+    expect(calls[0].terms).toContain('light');
+    expect(calls[0].terms).not.toContain('خفيفة');
+    expect(result.view.food?.name).toBe('Lentil Soup');
+    expect(result.note).toBeUndefined();
+    expect(result.state.awaiting_mood).toBe(false);
+  });
+
+  it('a bare "حلو" answering the mood question means sweet', async () => {
+    expect(
+      decide('حلو', { ...initialState(), awaiting_mood: true }).action,
+    ).toBe('SEARCH_FOOD');
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: { ...initialState(), awaiting_mood: true, mood_asked: true },
+      args: { query: 'حلو' },
+    });
+    expect(result.view.food?.name).toBe('Om Ali');
+  });
+
+  it('never shows a refused food again, even three "غيره" later', async () => {
+    const d = decide('قلت مش عايز سوشي', sushiShowing());
+    expect(d.action).toBe('SEARCH_FOOD');
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: sushiShowing(),
+      args: d.args,
+    });
+    expect(result.view.food?.name).not.toBe('Salmon Roll');
+    expect(result.state.avoid).toContain('سوشي');
+
+    // Off the end of the list, the wider fetch still honours the refusal.
+    const next = await actions.execute('SHOW_NEXT_RECOMMENDATION', {
+      userId: 'u1',
+      state: { ...result.state, shown: ['l', 'b', 'd'] },
+      args: {},
+    });
+    expect(next.view.food?.name).not.toBe('Salmon Roll');
+  });
+
+  it('"غيره، عايز حاجة خفيفة" searches the new wish instead of the next card', () => {
+    const d = decide('حلو بس غيره، عايز حاجة خفيفة', sushiShowing());
+    expect(d.action).toBe('SEARCH_FOOD');
+  });
+
+  it('a bare "لا" to the dish on screen shows the next one', () => {
+    expect(decide('لا', sushiShowing()).action).toBe(
+      'SHOW_NEXT_RECOMMENDATION',
+    );
+  });
+
+  it('a budget caps the price and sticks for the session', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: { ...initialState(), mood_asked: true },
+      args: { query: 'حاجة تقيلة في حدود ٢٠٠ جنيه' },
+    });
+    expect(calls[0].maxPrice).toBe(200);
+    expect(result.state.max_price).toBe(200);
+    // Mixed Grill is 600, so the cap wins over "heavy".
+    expect(result.view.food?.name).not.toBe('Mixed Grill');
+  });
+
+  it('reads refusals of a mood the other way round', () => {
+    expect(readMood('مش عايز حاجة تقيلة').include).toContain('light');
+    expect(readMood('حادق').avoid).toContain('dessert');
+    expect(readMood('no seafood please').avoid).toContain('seafood');
+    expect(readMood('احنا جماعة').include).toContain('sharing');
+  });
+
+  it('naming a refused food again takes the refusal back', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: { ...sushiShowing(), avoid: ['سوشي'], shown: [] },
+      args: { query: 'خلاص عايز سوشي' },
+    });
+    expect(result.state.avoid).not.toContain('سوشي');
+    expect(result.view.food?.name).toBe('Salmon Roll');
   });
 });

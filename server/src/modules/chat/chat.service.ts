@@ -81,6 +81,7 @@ export class ChatService {
       userId,
       state,
       args: decision.args,
+      tapped: decision.source === 'client',
     });
 
     // A silent turn is a card edit: recompute and answer, say nothing.

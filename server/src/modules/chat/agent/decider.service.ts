@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { LlmService } from '../llm.service';
+import { readMood } from './mood';
 import { ACTIONS, Action, ConversationState, currentCandidate } from './state';
 
 export interface Preference {
@@ -39,10 +40,12 @@ const SYSTEM = `You route messages for a food ordering assistant. Pick exactly O
 Reply with ONLY this JSON, no markdown:
 {"action":"<ACTION>","args":{"query":"","item":"","qty":1},"preferences":{"tags":[],"memory":[]}}
 
-A dish is already showing? Then rejecting it ("غيره", "مش عاجبني", "something else", "no") is SHOW_NEXT_RECOMMENDATION, never SEARCH_FOOD. Only pick SEARCH_FOOD if they name a different KIND of food ("عايز بيتزا", "make it seafood").
+A dish is already showing? Then rejecting it ("غيره", "مش عاجبني", "something else", "no") is SHOW_NEXT_RECOMMENDATION, never SEARCH_FOOD. Pick SEARCH_FOOD instead when they also say what they want now: a different KIND of food ("عايز بيتزا"), a mood ("غيره، عايز حاجة خفيفة"), a budget, or a refusal ("مش عايز سوشي").
+
+Nothing showing yet and they named no food and no mood ("اقترح", "جعان", "hi")? Pick SEARCH_FOOD with an empty query: the system asks them one short question about their mood first.
 
 Actions:
-SEARCH_FOOD - customer asks for a kind of food, or switches cuisine. args.query = the food words ONLY ("spicy chicken"), never the whole sentence.
+SEARCH_FOOD - customer asks for a kind of food, a mood, or switches cuisine. args.query = the food and mood words ONLY, never the whole sentence. Keep mood words (light, heavy, sweet, savory, spicy, for a group), budgets ("under 200") and refusals written as "no X" ("مش عايز سوشي" → "no sushi").
 SHOW_NEXT_RECOMMENDATION - customer wants a different option than the one shown ("غيره", "another", "not this")
 SHOW_PREVIOUS_RECOMMENDATION - customer wants the option shown before this one
 SHOW_DETAILS - customer asks about the dish currently shown
@@ -69,6 +72,8 @@ const SOFT_ACK =
   /(^|\s)(ok|okay|k|cool|nice|thanks|thank you|great|alright)(\s|$)|تمام|ماشي|اوك|أوك|حلو|شكرا|شكرًا|جميل/i;
 const NEXT =
   /(^|\s)(next|another|other one|something else|else|different|not this|change it)(\s|$)|غيره|غيرها|غير ده|غير كده|تاني|تانية|بديل|مش عاجبني|مش عجبني|حاجة تانية|حاجه تانيه/i;
+// A bare "لا" to the dish on screen means "show me another", not a search.
+const NO = /^\s*(لا|لأ|لاء|لاا+|no|nope|nah)\s*[.!؟?]*\s*$/i;
 const PREVIOUS =
   /(^|\s)(previous|back|the one before|go back)(\s|$)|السابق|اللي قبله|اللي فات|رجع|ارجع/i;
 const DETAILS =
@@ -130,6 +135,13 @@ export class DeciderService {
       }`,
       `Last search: ${state.query ?? 'none'}`,
     ];
+    if (state.awaiting_mood) {
+      lines.push(
+        'We just asked about their mood; this message is their answer, so SEARCH_FOOD with their words.',
+      );
+    }
+    if (state.avoid.length)
+      lines.push(`They refused: ${state.avoid.join(', ')}`);
     if (history.length) {
       lines.push(
         'Recent turns:',
@@ -205,11 +217,24 @@ export class DeciderService {
 
     if (CANCEL.test(text)) return decide('CANCEL_ORDER');
     if (DEFER.test(text)) return decide('NO_ACTION');
+    // We asked "خفيفة ولا تقيلة؟": whatever comes back is the answer, even a
+    // bare "حلو" (sweet, not "nice") or "أي حاجة".
+    if (state.awaiting_mood && !drafting) {
+      return decide('SEARCH_FOOD', { query: text });
+    }
     if (PREVIOUS.test(text)) return decide('SHOW_PREVIOUS_RECOMMENDATION');
+    // "غيره، عايز حاجة خفيفة" / "قلت مش عايز سوشي": a new wish beats "next".
+    const mood = readMood(text);
+    const wish = mood.food.length > 0 || (mood.signal && !mood.anything);
     if (NEXT.test(text)) {
-      return decide(viewing ? 'SHOW_NEXT_RECOMMENDATION' : 'SEARCH_FOOD', {
-        query: text,
-      });
+      return decide(
+        viewing && !wish ? 'SHOW_NEXT_RECOMMENDATION' : 'SEARCH_FOOD',
+        { query: text },
+      );
+    }
+    if (viewing && NO.test(text)) return decide('SHOW_NEXT_RECOMMENDATION');
+    if (viewing && !drafting && mood.avoid.length) {
+      return decide('SEARCH_FOOD', { query: text });
     }
     if (REMOVE.test(text) && drafting) return decide('REMOVE_ITEM');
     if (DETAILS.test(text) && viewing) return decide('SHOW_DETAILS');

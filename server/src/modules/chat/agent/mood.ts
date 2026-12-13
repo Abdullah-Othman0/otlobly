@@ -1,0 +1,227 @@
+// What the customer is in the mood for, read from plain words. The catalog is
+// tagged in its own words (light, comfort, dessert, sharing…), the customer
+// writes "عايز حاجة خفيفة" or "مش عايز سوشي" — this file is the bridge.
+//
+// It is used by both routers: the rules decider (no LLM) and the search action,
+// so "خفيفة" never ends up as a literal search word that matches nothing.
+
+export interface Mood {
+  /** Food words they named themselves ("سوشي", "pizza"). */
+  food: string[];
+  /** Catalog words their mood maps to (light → light, healthy, salad…). */
+  include: string[];
+  /** Words no suggested dish may match ("مش عايز سوشي", savory → no desserts). */
+  avoid: string[];
+  /** Upper price per dish, from a number or "رخيص". */
+  maxPrice: number | null;
+  /** "اقترح انت", "anything": they handed the choice to us. */
+  anything: boolean;
+  /** They answered something about mood, budget or company. */
+  signal: boolean;
+}
+
+// The customer types sentences, the catalog stores words. Fillers would match
+// dish names by accident, so they go before anything is searched.
+export const STOP_WORDS = new Set([
+  'and',
+  'another',
+  'any',
+  'change',
+  'different',
+  'eat',
+  'else',
+  'food',
+  'for',
+  'get',
+  'give',
+  'have',
+  'like',
+  'me',
+  'more',
+  'next',
+  'not',
+  'now',
+  'one',
+  'other',
+  'please',
+  'some',
+  'something',
+  'that',
+  'the',
+  'this',
+  'want',
+  'with',
+  'you',
+  'عايز',
+  'عاوز',
+  'عايزة',
+  'عايزين',
+  'عاوزين',
+  'حاجة',
+  'حاجه',
+  'حاجات',
+  'شيء',
+  'اكل',
+  'أكل',
+  'ياكل',
+  'هاكل',
+  'ناكل',
+  'تاني',
+  'تانية',
+  'تانيه',
+  'غير',
+  'غيره',
+  'غيرها',
+  'بديل',
+  'عاجبني',
+  'عجبني',
+  'ممكن',
+  'ابغى',
+  'اريد',
+  'أريد',
+  'بفكر',
+  'نفسي',
+  'اقترح',
+  'اقترحلي',
+  'انت',
+  'إنت',
+  'اختار',
+  'اختارلي',
+  'قلت',
+  'قولت',
+  'بقولك',
+  'بقى',
+  'بقا',
+  'كده',
+  'كدا',
+  'يعني',
+  'اللي',
+  'النهارده',
+  'انهارده',
+  'دلوقتي',
+  'شوية',
+  'اوي',
+  'أوي',
+  'جدا',
+  'حلو',
+  'تمام',
+  'ماشي',
+  'جميل',
+  'جنيه',
+  'egp',
+  'pounds',
+]);
+
+const tokens = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length > 2 && !STOP_WORDS.has(w) && !/^\p{N}+$/u.test(w));
+
+// Each mood: how the customer says it, and the catalog words it maps to.
+const LIGHT =
+  /خفيف|خفيفه|خفيفة|صحي|صحية|صحيه|دايت|سلطة|سلطه|light|healthy|diet|salad/i;
+const HEAVY =
+  /تقيل|تقيله|تقيلة|جعان|جعانه|جعانة|مفجوع|يشبع|مشبع|heavy|hungry|starving|filling/i;
+const SWEET =
+  /حلويات|حلوى|حاجه حلوه|حاجة حلوة|حاجة حلوه|حاجه حلوة|dessert|sweet/i;
+const SAVORY = /حادق|حادقه|حادقة|مالح|مالحة|savou?ry|salty/i;
+const SPICY = /حراق|حراقة|حراقه|سبايسي|spicy/i;
+const GROUP =
+  /جماعة|جماعه|عيلة|عيله|العيلة|العيله|اصحابي|أصحابي|صحابي|لمة|لمه|group|family|friends|sharing/i;
+const ALONE = /لوحدي|alone|just me/i;
+const CHEAP =
+  /رخيص|رخيصة|رخيصه|على قد|ع قد|اقتصادي|مفلس|cheap|budget|affordable/i;
+const ANYTHING =
+  /اي حاجة|أي حاجة|اي حاجه|أي حاجه|اقترح|انت اختار|إنت اختار|اختارلي|على ذوقك|مش فارقة|مش فارقه|anything|whatever|you pick|surprise me|up to you/i;
+
+const MOOD_WORD = new RegExp(
+  [LIGHT, HEAVY, SAVORY, SPICY, GROUP, ALONE, CHEAP]
+    .map((r) => r.source)
+    .concat(['حلويات', 'حلوى', 'حلوه', 'حلوة', 'dessert', 'sweet'])
+    .join('|'),
+  'i',
+);
+
+const INCLUDE = {
+  light: ['light', 'healthy', 'salad', 'soup'],
+  heavy: ['comfort', 'grill', 'burger'],
+  sweet: ['dessert', 'sweet'],
+  spicy: ['spicy', 'حراق'],
+  group: ['sharing'],
+};
+const NOT_SWEET = ['dessert', 'drink'];
+
+/** Without a number, "رخيص" means a dish up to this many pounds. */
+const CHEAP_PRICE = 150;
+
+// "مش عايز سوشي", "فكك من البيتزا", "no seafood". The refused part runs to the
+// end of the clause; "بس عايز…" or a comma starts the next wish.
+const NEGATION =
+  /(?:مش عايز|مش عاوز|مش عايزة|مش حابب|مليش نفس(?:\s+(?:في|ف))?|فكك من|فكك|بلاش|من غير|بدون|ماعدا|ما عدا|\bno\b|\bnot\b|without|except|don'?t want)\s+([^،,.!؟?\n]+?)(?=\s+(?:بس|but|and)\s|\s+و(?:\s|عايز|عاوز)|[،,.!؟?\n]|$)/gi;
+
+const PRICE =
+  /(?:في حدود|حدود|تحت|اقل من|أقل من|مش اكتر من|مش أكتر من|ميزانيتي|ميزانية|بحد اقصى|بحد أقصى|under|below|max|budget|up to)\s*(\d+)|(\d+)\s*(?:جنيه|ج\b|egp|pounds?|le\b)/i;
+
+const westernDigits = (s: string): string =>
+  s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+
+const unique = (xs: string[]): string[] => [...new Set(xs)];
+
+/**
+ * Reads mood, refusals and budget out of one message.
+ * `answeringMood`: we just asked "حادق ولا حلو؟", so a bare "حلو" is sweet,
+ * not "nice".
+ */
+export function readMood(text?: string | null, answeringMood = false): Mood {
+  const raw = westernDigits(text ?? '');
+  const include: string[] = [];
+  const avoid: string[] = [];
+
+  // Refusals first, and cut out of the text, so "مش عايز حاجة تقيلة" is not
+  // read as "heavy" a few lines down.
+  let rest = raw;
+  for (const m of raw.matchAll(NEGATION)) {
+    const phrase = m[1];
+    rest = rest.replace(m[0], ' ');
+    if (HEAVY.test(phrase)) include.push(...INCLUDE.light);
+    else if (LIGHT.test(phrase)) include.push(...INCLUDE.heavy);
+    if (SWEET.test(phrase) || /حلو/.test(phrase)) avoid.push(...NOT_SWEET);
+    if (SPICY.test(phrase)) avoid.push(...INCLUDE.spicy);
+    avoid.push(...tokens(phrase).filter((w) => !MOOD_WORD.test(w)));
+  }
+
+  if (LIGHT.test(rest)) include.push(...INCLUDE.light);
+  if (HEAVY.test(rest)) include.push(...INCLUDE.heavy);
+  const bareSweet = answeringMood && /^\s*حلو(?:ه|ة)?\s*[.!؟?]*\s*$/.test(rest);
+  if (SWEET.test(rest) || bareSweet) include.push(...INCLUDE.sweet);
+  if (SAVORY.test(rest)) avoid.push(...NOT_SWEET);
+  if (SPICY.test(rest)) include.push(...INCLUDE.spicy);
+  if (GROUP.test(rest)) include.push(...INCLUDE.group);
+
+  const price = raw.match(PRICE);
+  const named = price ? Number(price[1] ?? price[2]) : NaN;
+  const maxPrice =
+    Number.isFinite(named) && named > 0
+      ? named
+      : CHEAP.test(rest)
+        ? CHEAP_PRICE
+        : null;
+
+  const food = tokens(rest).filter((w) => !MOOD_WORD.test(w));
+  const anything = ANYTHING.test(raw);
+  const finalAvoid = unique(avoid).filter((w) => !include.includes(w));
+  return {
+    food: unique(food).slice(0, 6),
+    include: unique(include),
+    avoid: finalAvoid,
+    maxPrice,
+    anything,
+    signal:
+      include.length > 0 ||
+      finalAvoid.length > 0 ||
+      maxPrice !== null ||
+      anything ||
+      ALONE.test(rest),
+  };
+}

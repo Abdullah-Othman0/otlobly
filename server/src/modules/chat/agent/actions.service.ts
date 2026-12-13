@@ -4,6 +4,7 @@ import { CatalogRepo } from '../repos/catalog.repo';
 import { DeliveryRepo } from '../repos/delivery.repo';
 import { OrderRepo } from '../repos/order.repo';
 import { DecisionArgs } from './decider.service';
+import { STOP_WORDS, readMood } from './mood';
 import {
   Action,
   Candidate,
@@ -21,6 +22,8 @@ export interface ActionContext {
   userId: string;
   state: ConversationState;
   args: DecisionArgs;
+  /** The customer pressed a button for this action instead of typing. */
+  tapped?: boolean;
 }
 
 /** Something the app must collect before the conversation can go on. */
@@ -42,58 +45,15 @@ const textView: View = { type: 'text', food: null, order: null };
 /** Pin more than this far from the phone's own GPS fix gets flagged. */
 const PIN_GAP_FLAG_M = 1000;
 
-// The customer types sentences ("عايز حاجة حراق", "I want something spicy"),
-// the catalog stores words. Fillers would match dish names by accident, so
-// they go — what is left is matched with OR, not AND.
-const STOP_WORDS = new Set([
-  'and',
-  'any',
-  'eat',
-  'else',
-  'food',
-  'for',
-  'get',
-  'give',
-  'have',
-  'like',
-  'me',
-  'more',
-  'not',
-  'now',
-  'one',
-  'other',
-  'please',
-  'some',
-  'something',
-  'the',
-  'want',
-  'with',
-  'you',
-  'عايز',
-  'عاوز',
-  'عايزة',
-  'حاجة',
-  'حاجه',
-  'شيء',
-  'اكل',
-  'أكل',
-  'ياكل',
-  'تاني',
-  'تانية',
-  'غير',
-  'ممكن',
-  'ابغى',
-  'اريد',
-  'أريد',
-]);
-
 export const searchTerms = (query?: string): string[] =>
   [
     ...new Set(
       (query ?? '')
         .toLowerCase()
         .split(/[^\p{L}\p{N}]+/u)
-        .filter((w) => w.length > 2 && !STOP_WORDS.has(w)),
+        .filter(
+          (w) => w.length > 2 && !STOP_WORDS.has(w) && !/^\p{N}+$/u.test(w),
+        ),
     ),
   ].slice(0, 6);
 
@@ -121,7 +81,8 @@ const toCartLine = (c: Candidate, qty: number): CartLine => ({
 @Injectable()
 export class ActionsService {
   private readonly handlers: Record<Action, Handler> = {
-    SEARCH_FOOD: (ctx) => this.search(ctx),
+    // A tapped search is an explicit "show me": no mood question first.
+    SEARCH_FOOD: (ctx) => this.search(ctx, !ctx.tapped),
     SHOW_NEXT_RECOMMENDATION: (ctx) => this.next(ctx),
     SHOW_PREVIOUS_RECOMMENDATION: (ctx) => this.previous(ctx),
     SHOW_DETAILS: (ctx) => this.details(ctx),
@@ -132,7 +93,13 @@ export class ActionsService {
     CONFIRM_ORDER: (ctx) => this.confirmOrder(ctx),
     CANCEL_ORDER: (ctx) => this.cancelOrder(ctx),
     SAVE_PREFERENCE: (ctx) => this.acknowledge(ctx, 'saved'),
-    ASK_CLARIFICATION: (ctx) => this.acknowledge(ctx),
+    // Vague with nothing on screen ("جعان"): ask about the mood once.
+    ASK_CLARIFICATION: (ctx) =>
+      ctx.state.candidates.length ||
+      ctx.state.cart.length ||
+      ctx.state.mood_asked
+        ? this.acknowledge(ctx)
+        : this.askMood(ctx),
     NO_ACTION: (ctx) => this.acknowledge(ctx),
   };
 
@@ -151,7 +118,12 @@ export class ActionsService {
     return this.config.get<number>(key) ?? fallback;
   }
 
-  private async search(ctx: ActionContext): Promise<ActionResult> {
+  /**
+   * `ask`: a fresh request with nothing to go on ("اقترح", "جعان") gets one
+   * short question about their mood before any dish. Fallbacks from "غيره" or
+   * "تفاصيل" with nothing on screen skip it: they asked to see something.
+   */
+  private async search(ctx: ActionContext, ask = true): Promise<ActionResult> {
     // "No results" must never hide "we can't deliver to you".
     const coverage = await this.delivery.coverage(ctx.userId);
     if (coverage === 'missing') {
@@ -166,24 +138,51 @@ export class ActionsService {
       return { state: ctx.state, view: textView, note: coverage };
     }
 
+    const mood = readMood(ctx.args.query, ctx.state.awaiting_mood);
+    if (ask && !ctx.state.mood_asked && !mood.food.length && !mood.signal) {
+      return this.askMood(ctx);
+    }
+
+    // Refusals and budget last the whole session: "مش عايز سوشي" still holds
+    // three "غيره" later. Naming a refused food again takes it back.
+    const avoid = [...new Set([...ctx.state.avoid, ...mood.avoid])].filter(
+      (w) => !mood.food.includes(w),
+    );
+    const maxPrice = mood.maxPrice ?? ctx.state.max_price;
+    const filters = { avoid, maxPrice };
+
     const limit = this.num('chat.candidateLimit', 10);
-    const terms = searchTerms(ctx.args.query);
-    // Three tries, each one looser: what they asked for minus what they have
-    // already seen → same words, repeats allowed → anything at all. Without
-    // the first two a re-search just re-serves the dish they just refused.
+    const terms = [...mood.food, ...mood.include].slice(0, 8);
+    // Four tries, each one looser: what they asked for minus what they have
+    // already seen → same words, repeats allowed → anything not seen → anything.
+    // Refusals and budget hold on every try: a dish they said no to is worse
+    // than "nothing fits".
     const matched =
-      (await this.pick(ctx, limit, terms, ctx.state.shown)) ??
-      (await this.pick(ctx, limit, terms, []));
+      (await this.pick(ctx, limit, terms, ctx.state.shown, filters)) ??
+      (await this.pick(ctx, limit, terms, [], filters));
     const candidates =
       matched ??
-      (await this.pick(ctx, limit, [], ctx.state.shown)) ??
-      (await this.catalog.rank(ctx.userId, limit));
-    // They named a food and nothing nearby has it: the card is a stand-in,
-    // and the reply must say so instead of passing it off as what they asked.
+      (await this.pick(ctx, limit, [], ctx.state.shown, filters)) ??
+      (await this.pick(ctx, limit, [], [], filters)) ??
+      [];
+    // They named a food or a mood and nothing nearby has it: the card is a
+    // stand-in, and the reply must say so instead of passing it off.
     const noMatch = terms.length > 0 && !matched;
+    const remembered = {
+      mood_asked: true,
+      awaiting_mood: false,
+      avoid,
+      max_price: maxPrice,
+    };
     if (!candidates.length) {
       return {
-        state: { ...ctx.state, phase: 'IDLE', candidates: [], cursor: 0 },
+        state: {
+          ...ctx.state,
+          ...remembered,
+          phase: 'IDLE',
+          candidates: [],
+          cursor: 0,
+        },
         view: textView,
         note: 'no_results',
       };
@@ -194,6 +193,7 @@ export class ActionsService {
     );
     const state: ConversationState = {
       ...ctx.state,
+      ...remembered,
       phase: 'VIEWING_RECOMMENDATION',
       query: ctx.args.query ?? ctx.state.query,
       candidates,
@@ -210,21 +210,35 @@ export class ActionsService {
     };
   }
 
+  /** One short question before the first dish; asked once per session. */
+  private askMood(ctx: ActionContext): Promise<ActionResult> {
+    return Promise.resolve({
+      state: { ...ctx.state, mood_asked: true, awaiting_mood: true },
+      view: textView,
+      note: 'ask_mood',
+    });
+  }
+
   private async pick(
     ctx: ActionContext,
     limit: number,
     terms: string[],
     exclude: string[],
+    filters: { avoid: string[]; maxPrice: number | null } = {
+      avoid: ctx.state.avoid,
+      maxPrice: ctx.state.max_price,
+    },
   ): Promise<Candidate[] | null> {
     const found = await this.catalog.rank(ctx.userId, limit, {
       terms,
       exclude,
+      ...filters,
     });
     return found.length ? found : null;
   }
 
   private async next(ctx: ActionContext): Promise<ActionResult> {
-    if (!ctx.state.candidates.length) return this.search(ctx);
+    if (!ctx.state.candidates.length) return this.search(ctx, false);
 
     const leaving = currentCandidate(ctx.state);
     if (leaving) {
@@ -255,7 +269,11 @@ export class ActionsService {
     const wider = await this.catalog.rank(
       ctx.userId,
       this.num('chat.candidateLimit', 10) * 3,
-      { exclude: [...known] },
+      {
+        exclude: [...known],
+        avoid: ctx.state.avoid,
+        maxPrice: ctx.state.max_price,
+      },
     );
     const fresh = wider.filter((c) => !known.has(c.menu_item_id));
     if (!fresh.length) {
@@ -279,7 +297,7 @@ export class ActionsService {
   }
 
   private previous(ctx: ActionContext): Promise<ActionResult> {
-    if (!ctx.state.candidates.length) return this.search(ctx);
+    if (!ctx.state.candidates.length) return this.search(ctx, false);
     if (ctx.state.cursor === 0) {
       return Promise.resolve({
         state: ctx.state,
@@ -297,7 +315,7 @@ export class ActionsService {
 
   private details(ctx: ActionContext): Promise<ActionResult> {
     const shown = currentCandidate(ctx.state);
-    if (!shown) return this.search(ctx);
+    if (!shown) return this.search(ctx, false);
     return Promise.resolve({
       state: ctx.state,
       view: this.foodView(ctx.state),
