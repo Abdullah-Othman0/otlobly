@@ -1,11 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+const OPENROUTER_FREE = 'openrouter/free';
+const COOL_DOWN_MS = 60_000;
+
 // Transport only. Prompts belong to the services that own the decision
 // (DeciderService) or the wording (NarratorService).
 @Injectable()
 export class LlmService {
   private readonly logger = new Logger(LlmService.name);
+  private readonly coolUntil = new Map<string, number>();
 
   constructor(private readonly config: ConfigService) {}
 
@@ -52,6 +56,24 @@ export class LlmService {
     }
   }
 
+  /** Model ids in the order to try them. */
+  private models(base: string): string[] {
+    const primary =
+      this.config.get<string>('llm.model') ?? 'google/gemma-4-26b-a4b-it:free';
+    const raw = this.config.get<string | null>('llm.fallbackModels');
+    // Free models on OpenRouter get rate-limited upstream at busy hours; its
+    // free router picks whichever free model has room, at no cost.
+    const fallbacks =
+      raw == null
+        ? base.includes('openrouter.ai')
+          ? [OPENROUTER_FREE]
+          : []
+        : raw.trim().toLowerCase() === 'none'
+          ? []
+          : raw.split(',').map((m) => m.trim());
+    return [...new Set([primary, ...fallbacks].filter(Boolean))];
+  }
+
   private async complete(
     system: string,
     user: string,
@@ -62,40 +84,67 @@ export class LlmService {
     if (!apiKey) return null;
     const base =
       this.config.get<string>('llm.baseUrl') ?? 'https://openrouter.ai/api/v1';
-    const model =
-      this.config.get<string>('llm.model') ?? 'google/gemma-4-26b-a4b-it:free';
-    try {
-      const res = await fetch(`${base}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer':
-            this.config.get<string>('llm.referer') ?? 'https://otlobly.app',
-          'X-Title': this.config.get<string>('llm.title') ?? 'Otlobly',
-        },
-        body: JSON.stringify({
-          model,
-          temperature,
-          max_tokens: maxTokens,
-          messages: [
-            { role: 'system', content: system },
-            { role: 'user', content: user },
-          ],
-        }),
-        signal: AbortSignal.timeout(
-          this.config.get<number>('llm.timeoutMs') ?? 12000,
-        ),
-      });
-      if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-      const data = (await res.json()) as {
-        choices?: { message?: { content?: string } }[];
-      };
-      const content = String(data.choices?.[0]?.message?.content ?? '');
-      return content || null;
-    } catch (e) {
-      this.logger.error(`llm call failed: ${String(e)}`);
-      return null;
+    const models = this.models(base);
+    // A model that just said 429 is skipped for a minute, so every turn does
+    // not pay for a refusal before reaching the one that works.
+    const now = Date.now();
+    const ready = models.filter((m) => (this.coolUntil.get(m) ?? 0) <= now);
+    const order = ready.length ? ready : models;
+
+    for (const [i, model] of order.entries()) {
+      const last = i === order.length - 1;
+      try {
+        const res = await fetch(`${base}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer':
+              this.config.get<string>('llm.referer') ?? 'https://otlobly.app',
+            'X-Title': this.config.get<string>('llm.title') ?? 'Otlobly',
+          },
+          body: JSON.stringify({
+            model,
+            temperature,
+            max_tokens: maxTokens,
+            messages: [
+              { role: 'system', content: system },
+              { role: 'user', content: user },
+            ],
+          }),
+          signal: AbortSignal.timeout(
+            this.config.get<number>('llm.timeoutMs') ?? 12000,
+          ),
+        });
+        if (!res.ok) {
+          const body = await res.text();
+          // Busy or down: the next model may answer. A bad key or a bad
+          // request fails the same way on every model, so stop there.
+          if (res.status === 429 || res.status >= 500) {
+            if (res.status === 429) {
+              this.coolUntil.set(model, Date.now() + COOL_DOWN_MS);
+            }
+            if (!last) {
+              this.logger.warn(`llm ${model} ${res.status}, trying next`);
+              continue;
+            }
+          }
+          throw new Error(`${res.status} ${body}`);
+        }
+        const data = (await res.json()) as {
+          choices?: { message?: { content?: string } }[];
+        };
+        const content = String(data.choices?.[0]?.message?.content ?? '');
+        if (content) return content;
+        if (!last) continue;
+        return null;
+      } catch (e) {
+        // A timeout already cost the customer the full wait; do not stack a
+        // second one on top. Fall back to the rules instead.
+        this.logger.error(`llm call failed (${model}): ${String(e)}`);
+        return null;
+      }
     }
+    return null;
   }
 }
