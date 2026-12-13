@@ -96,14 +96,15 @@ const health = () => ({ ok: true as const, ts: Date.now() });
 
 // Mirrors SendMessageDto: reject anything the Nest ValidationPipe would.
 function readMessage(b: unknown): string | {
-  content: string; action?: never; args?: { query?: string; item?: string; qty?: number }; silent?: boolean;
+  content: string; action?: never; args?: { query?: string; item?: string; qty?: number }; silent?: boolean; replay?: boolean;
 } {
   if (!b || typeof b !== 'object') return 'body must be an object';
-  const { content, action, args, silent, ...extra } = b as Record<string, unknown>;
+  const { content, action, args, silent, replay, ...extra } = b as Record<string, unknown>;
   if (Object.keys(extra).length) return `property ${Object.keys(extra)[0]} should not exist`;
   if (typeof content !== 'string' || content.length < 1 || content.length > 2000) return 'content must be 1-2000 chars';
   if (action !== undefined && !(ACTIONS as readonly unknown[]).includes(action)) return 'action is not valid';
   if (silent !== undefined && typeof silent !== 'boolean') return 'silent must be a boolean';
+  if (replay !== undefined && typeof replay !== 'boolean') return 'replay must be a boolean';
   if (args !== undefined) {
     if (!args || typeof args !== 'object') return 'args must be an object';
     const { query, item, qty, ...more } = args as Record<string, unknown>;
@@ -170,6 +171,7 @@ async function route(req: Request): Promise<Response> {
         action: body.action,
         args: body.args,
         silent: body.silent ?? false,
+        replay: body.replay ?? false,
       }),
     );
   }
