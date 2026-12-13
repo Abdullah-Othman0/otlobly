@@ -61,19 +61,29 @@ export class CatalogRepo {
   async rank(
     userId: string,
     limit: number,
-    opts: { terms?: string[]; exclude?: string[] } = {},
+    opts: {
+      terms?: string[];
+      exclude?: string[];
+      /** Words no returned dish may match ("مش عايز سوشي"). */
+      avoid?: string[];
+      /** Most a single dish may cost. */
+      maxPrice?: number | null;
+    } = {},
   ): Promise<Candidate[]> {
     const terms = opts.terms ?? [];
     const exclude = opts.exclude ?? [];
+    const avoid = opts.avoid ?? [];
+    const maxPrice = opts.maxPrice ?? null;
     // The ranker applies its limit internally, so filtering its output would
     // starve the result. A named search must see every reachable dish — a
     // cheap side outside the top 50 is still what "tahini salad" means.
     // ponytail: 500 covers a pilot neighbourhood; page it if a zone outgrows it
-    const fetch = terms.length
-      ? 500
-      : exclude.length
-        ? Math.max(limit * 5, 50)
-        : limit;
+    const fetch =
+      terms.length || avoid.length || maxPrice !== null
+        ? 500
+        : exclude.length
+          ? Math.max(limit * 5, 50)
+          : limit;
     // Dishes whose NAME carries more of the words come first; a word that is
     // only in another dish's description ("…and salad") must not outrank it.
     const res = await this.db.query<RankRow>(
@@ -83,12 +93,15 @@ export class CatalogRepo {
        where (cardinality($3::text[]) = 0 or exists (
                 select 1 from unnest($3::text[]) w where ${MATCHES}))
          and not (r.menu_item_id = any($4::uuid[]))
+         and not exists (
+                select 1 from unnest($6::text[]) w where ${MATCHES})
+         and ($7::numeric is null or r.price <= $7::numeric)
        order by (select count(*) from unnest($3::text[]) w
                  where r.name ilike '%' || w || '%'
                     or coalesce(r.name_ar, '') ilike '%' || w || '%') desc,
                 r.final_score desc
        limit $5`,
-      [userId, fetch, terms, exclude, limit],
+      [userId, fetch, terms, exclude, limit, avoid, maxPrice],
     );
     return res.rows.map(toCandidate);
   }

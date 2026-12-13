@@ -75,6 +75,14 @@ export interface ConversationState {
   /** Set when the first dish goes into the cart; re-checked at confirm. */
   quote: Quote | null;
   order_id: string | null;
+  /** We asked about their mood once this session; never nag twice. */
+  mood_asked: boolean;
+  /** Our last message was that question, so this one is the answer. */
+  awaiting_mood: boolean;
+  /** Words they refused this session ("مش عايز سوشي"); no dish may match. */
+  avoid: string[];
+  /** Their budget per dish, once they named one. */
+  max_price: number | null;
 }
 
 export interface FoodView {
@@ -131,6 +139,10 @@ export const initialState = (): ConversationState => ({
   restaurant_id: null,
   quote: null,
   order_id: null,
+  mood_asked: false,
+  awaiting_mood: false,
+  avoid: [],
+  max_price: null,
 });
 
 // jsonb round-trips as untyped JSON; a state written by an older build must not
@@ -151,6 +163,11 @@ export function parseState(raw: unknown): ConversationState {
     restaurant_id: typeof r.restaurant_id === 'string' ? r.restaurant_id : null,
     quote: r.quote && typeof r.quote === 'object' ? (r.quote as Quote) : null,
     order_id: typeof r.order_id === 'string' ? r.order_id : null,
+    mood_asked: r.mood_asked === true,
+    awaiting_mood: r.awaiting_mood === true,
+    avoid: Array.isArray(r.avoid) ? r.avoid.map((v) => String(v)) : [],
+    max_price:
+      typeof r.max_price === 'number' && r.max_price > 0 ? r.max_price : null,
   };
 }
 
