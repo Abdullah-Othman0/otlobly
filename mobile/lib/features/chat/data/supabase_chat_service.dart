@@ -10,6 +10,24 @@ import '../../../core/constants/supabase_config.dart';
 import '../../../shared/models/app_models.dart' as app;
 import 'chat_models.dart';
 
+/// The server has no chat session with this id for the signed-in user, e.g.
+/// it belonged to the account that was signed in before.
+class ChatSessionNotFound implements Exception {
+  const ChatSessionNotFound();
+
+  @override
+  String toString() => 'المحادثة دي مش موجودة. ابدأ محادثة جديدة.';
+}
+
+bool _isSessionNotFound(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    return decoded is Map && decoded['message'] == 'session not found';
+  } catch (_) {
+    return false;
+  }
+}
+
 class SupabaseChatService {
   final SupabaseClient? client;
   final Uuid uuid;
@@ -96,6 +114,9 @@ class SupabaseChatService {
 
     if (res.statusCode == 401) {
       throw Exception('الجلسة خلصت. سجل دخول تاني.');
+    }
+    if (res.statusCode == 404 && _isSessionNotFound(res.body)) {
+      throw const ChatSessionNotFound();
     }
     // Any 2xx: NestJS answers POST with 201 by default, not 200.
     if (res.statusCode < 200 || res.statusCode >= 300) {

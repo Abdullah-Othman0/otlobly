@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../data/chat_models.dart';
 import '../data/chat_repository.dart';
+import '../data/supabase_chat_service.dart' show ChatSessionNotFound;
 
 part 'chat_state.dart';
 
@@ -18,6 +19,16 @@ class ChatCubit extends Cubit<ChatState> {
   int? _pendingQty;
 
   ChatCubit(this._chatRepository) : super(const ChatState());
+
+  /// Forgets everything about the current account's chat. Called when the
+  /// user signs out, so the next account never sends to the old session.
+  void reset() {
+    _quantityDebounce?.cancel();
+    _pendingItem = null;
+    _pendingQty = null;
+    _lastTurn = null;
+    emit(const ChatState());
+  }
 
   void startNewChat() {
     emit(ChatState(sessions: _archiveCurrent()));
@@ -70,7 +81,9 @@ class ChatCubit extends Cubit<ChatState> {
   Future<void> loadChat() async {
     // Unawaited: wakes the server while history loads and the user types.
     unawaited(_chatRepository.warmup());
-    emit(state.copyWith(isLoading: true, errorMessage: null));
+    // Start clean: copyWith would keep the previous account's active session
+    // when this account has none yet.
+    emit(const ChatState(isLoading: true));
     try {
       final sessions = await _chatRepository.getSessions();
       if (sessions.isNotEmpty) {
@@ -131,13 +144,36 @@ class ChatCubit extends Cubit<ChatState> {
     );
 
     try {
-      final response = await _chatRepository.askZo(
-        trimmed,
-        sessionId: session?.id,
-        action: action,
-        args: args,
-        replay: replay,
-      );
+      ZoResponse response;
+      try {
+        response = await _chatRepository.askZo(
+          trimmed,
+          sessionId: session?.id,
+          action: action,
+          args: args,
+          replay: replay,
+        );
+      } on ChatSessionNotFound {
+        // The session is gone or belongs to another account. The server stops
+        // before saving anything, so open a fresh one and send the turn once.
+        final fresh = await _chatRepository.createSession(_titleFrom(trimmed));
+        emit(
+          state.copyWith(
+            messages: state.messages,
+            isLoading: true,
+            suggestedFood: state.suggestedFood,
+            currentOrder: state.currentOrder,
+            activeSession: fresh,
+          ),
+        );
+        response = await _chatRepository.askZo(
+          trimmed,
+          sessionId: fresh?.id,
+          action: action,
+          args: args,
+          replay: replay,
+        );
+      }
       _emitResponse(response);
     } catch (e) {
       // Keep the dish and the order draft on screen; only the turn failed.
