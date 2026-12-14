@@ -5,8 +5,28 @@ const OPENROUTER_FREE = 'openrouter/free';
 const COOL_DOWN_MS = 60_000;
 // Reasoning models spend max_tokens on thinking before they write, and come
 // back empty when it runs out. Free models behind openrouter/free often
-// reason, so OpenRouter calls get this much room on top and low effort.
+// reason, and Groq's gpt-oss models always do, so both get this much room on
+// top and low effort.
 const REASONING_ROOM = 600;
+
+type Kind = 'openrouter' | 'groq' | 'other';
+
+interface Provider {
+  name: string;
+  kind: Kind;
+  base: string;
+  apiKey: string;
+  models: string[];
+}
+
+/** What one provider's chain came to. `next`: try the next provider. */
+type Outcome = { content: string } | 'next' | 'stop';
+
+const list = (raw: string | null | undefined): string[] =>
+  (raw ?? '')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
 
 // Transport only. Prompts belong to the services that own the decision
 // (DeciderService) or the wording (NarratorService).
@@ -18,7 +38,7 @@ export class LlmService {
   constructor(private readonly config: ConfigService) {}
 
   get enabled(): boolean {
-    return Boolean(this.config.get<string | null>('llm.apiKey'));
+    return this.providers().length > 0;
   }
 
   /** Free text, or null when the LLM is off or failed — callers template it. */
@@ -60,8 +80,43 @@ export class LlmService {
     }
   }
 
-  /** Model ids in the order to try them. */
-  private models(base: string): string[] {
+  /** Providers in the order to try them; one without a key is left out. */
+  private providers(): Provider[] {
+    const out: Provider[] = [];
+    const apiKey = this.config.get<string | null>('llm.apiKey');
+    if (apiKey) {
+      const base =
+        this.config.get<string>('llm.baseUrl') ??
+        'https://openrouter.ai/api/v1';
+      const kind: Kind = base.includes('openrouter.ai')
+        ? 'openrouter'
+        : 'other';
+      out.push({
+        name: kind === 'openrouter' ? 'openrouter' : 'primary',
+        kind,
+        base,
+        apiKey,
+        models: this.primaryModels(kind),
+      });
+    }
+    const groqKey = this.config.get<string | null>('llm.groq.apiKey');
+    const groqModels = list(this.config.get<string>('llm.groq.models'));
+    if (groqKey && groqModels.length) {
+      out.push({
+        name: 'groq',
+        kind: 'groq',
+        base:
+          this.config.get<string>('llm.groq.baseUrl') ??
+          'https://api.groq.com/openai/v1',
+        apiKey: groqKey,
+        models: groqModels,
+      });
+    }
+    return out;
+  }
+
+  /** Model ids for the first provider, in the order to try them. */
+  private primaryModels(kind: Kind): string[] {
     const primary =
       this.config.get<string>('llm.model') ?? 'google/gemma-4-26b-a4b-it:free';
     const raw = this.config.get<string | null>('llm.fallbackModels');
@@ -69,12 +124,12 @@ export class LlmService {
     // free router picks whichever free model has room, at no cost.
     const fallbacks =
       raw == null
-        ? base.includes('openrouter.ai')
+        ? kind === 'openrouter'
           ? [OPENROUTER_FREE]
           : []
         : raw.trim().toLowerCase() === 'none'
           ? []
-          : raw.split(',').map((m) => m.trim());
+          : list(raw);
     return [...new Set([primary, ...fallbacks].filter(Boolean))];
   }
 
@@ -84,82 +139,136 @@ export class LlmService {
     temperature: number,
     maxTokens: number,
   ): Promise<string | null> {
-    const apiKey = this.config.get<string | null>('llm.apiKey');
-    if (!apiKey) return null;
-    const base =
-      this.config.get<string>('llm.baseUrl') ?? 'https://openrouter.ai/api/v1';
-    const models = this.models(base);
-    const openRouter = base.includes('openrouter.ai');
+    for (const provider of this.providers()) {
+      const outcome = await this.tryProvider(
+        provider,
+        system,
+        user,
+        temperature,
+        maxTokens,
+      );
+      if (outcome === 'stop') return null;
+      if (outcome !== 'next') return outcome.content;
+    }
+    return null;
+  }
+
+  private async tryProvider(
+    p: Provider,
+    system: string,
+    user: string,
+    temperature: number,
+    maxTokens: number,
+  ): Promise<Outcome> {
     // A model that just said 429 is skipped for a minute, so every turn does
     // not pay for a refusal before reaching the one that works.
+    const key = (m: string) => `${p.name}:${m}`;
     const now = Date.now();
-    const ready = models.filter((m) => (this.coolUntil.get(m) ?? 0) <= now);
-    const order = ready.length ? ready : models;
+    const ready = p.models.filter(
+      (m) => (this.coolUntil.get(key(m)) ?? 0) <= now,
+    );
+    const order = ready.length ? ready : p.models;
 
     for (const [i, model] of order.entries()) {
       const last = i === order.length - 1;
+      let res: Response;
       try {
-        const res = await fetch(`${base}/chat/completions`, {
+        res = await fetch(`${p.base}/chat/completions`, {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${apiKey}`,
+            Authorization: `Bearer ${p.apiKey}`,
             'Content-Type': 'application/json',
-            'HTTP-Referer':
-              this.config.get<string>('llm.referer') ?? 'https://otlobly.app',
-            'X-Title': this.config.get<string>('llm.title') ?? 'Otlobly',
-          },
-          body: JSON.stringify({
-            model,
-            temperature,
-            max_tokens: openRouter ? maxTokens + REASONING_ROOM : maxTokens,
-            ...(openRouter
-              ? { reasoning: { effort: 'low', exclude: true } }
+            ...(p.kind === 'openrouter'
+              ? {
+                  'HTTP-Referer':
+                    this.config.get<string>('llm.referer') ??
+                    'https://otlobly.app',
+                  'X-Title': this.config.get<string>('llm.title') ?? 'Otlobly',
+                }
               : {}),
-            messages: [
-              { role: 'system', content: system },
-              { role: 'user', content: user },
-            ],
-          }),
+          },
+          body: JSON.stringify(
+            this.body(p.kind, model, system, user, temperature, maxTokens),
+          ),
           signal: AbortSignal.timeout(
             this.config.get<number>('llm.timeoutMs') ?? 12000,
           ),
         });
-        if (!res.ok) {
-          const body = await res.text();
-          // Busy or down: the next model may answer. A bad key or a bad
-          // request fails the same way on every model, so stop there.
-          if (res.status === 429 || res.status >= 500) {
-            if (res.status === 429) {
-              this.coolUntil.set(model, Date.now() + COOL_DOWN_MS);
-            }
-            if (!last) {
-              this.logger.warn(`llm ${model} ${res.status}, trying next`);
-              continue;
-            }
-          }
-          throw new Error(`${res.status} ${body}`);
+      } catch (e) {
+        // A timeout already cost the customer the full wait; do not stack a
+        // second one on top. Fall back to the rules instead.
+        this.logger.error(`llm ${p.name} ${model} failed: ${String(e)}`);
+        return 'stop';
+      }
+
+      if (!res.ok) {
+        const body = (await res.text().catch(() => '')).slice(0, 300);
+        // Busy, down or out of free calls: the next model, or the next
+        // provider, may answer. A bad key or a bad request fails the same
+        // way on every model of this provider, so leave it for the next one.
+        const busy = res.status === 429 || res.status >= 500;
+        if (res.status === 429) {
+          this.coolUntil.set(key(model), Date.now() + COOL_DOWN_MS);
         }
+        if (busy && !last) {
+          this.logger.warn(`llm ${p.name} ${model} ${res.status}, trying next`);
+          continue;
+        }
+        this.logger.warn(`llm ${p.name} ${model} ${res.status} ${body}`);
+        return 'next';
+      }
+
+      let content = '';
+      let finish = 'no finish_reason';
+      try {
         const data = (await res.json()) as {
           choices?: {
             message?: { content?: string };
             finish_reason?: string;
           }[];
         };
-        const content = String(data.choices?.[0]?.message?.content ?? '');
-        if (content.trim()) return content;
-        // An empty answer used to fall back to the rules without a trace.
-        this.logger.warn(
-          `llm ${model} empty reply (${data.choices?.[0]?.finish_reason ?? 'no finish_reason'})${last ? '' : ', trying next'}`,
-        );
-        if (!last) continue;
-        return null;
+        content = String(data.choices?.[0]?.message?.content ?? '');
+        finish = data.choices?.[0]?.finish_reason ?? finish;
       } catch (e) {
-        // A timeout already cost the customer the full wait; do not stack a
-        // second one on top. Fall back to the rules instead.
-        this.logger.error(`llm call failed (${model}): ${String(e)}`);
-        return null;
+        this.logger.warn(`llm ${p.name} ${model} bad body: ${String(e)}`);
       }
+      if (content.trim()) {
+        this.logger.log(`llm answered by ${p.name} ${model}`);
+        return { content };
+      }
+      // An empty answer used to fall back to the rules without a trace.
+      this.logger.warn(
+        `llm ${p.name} ${model} empty reply (${finish})${last ? '' : ', trying next'}`,
+      );
+      if (!last) continue;
+      return 'next';
     }
-    return null;
+    return 'next';
+  }
+
+  private body(
+    kind: Kind,
+    model: string,
+    system: string,
+    user: string,
+    temperature: number,
+    maxTokens: number,
+  ): Record<string, unknown> {
+    const reasoning =
+      kind === 'openrouter'
+        ? { reasoning: { effort: 'low', exclude: true } }
+        : kind === 'groq'
+          ? { reasoning_effort: 'low' }
+          : {};
+    return {
+      model,
+      temperature,
+      max_tokens: kind === 'other' ? maxTokens : maxTokens + REASONING_ROOM,
+      ...reasoning,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+    };
   }
 }
