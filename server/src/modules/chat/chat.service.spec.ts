@@ -169,9 +169,29 @@ describe('ChatService.send', () => {
     expect(h.state().candidates).toHaveLength(2);
   });
 
+  it('asks about the mood before searching when nothing was named', async () => {
+    const h = harness({ owns: true });
+    const asked = await h.service.send({
+      userId: 'u1',
+      sessionId: 's1',
+      content: 'اكل',
+    });
+    expect(asked.food).toBeNull();
+    expect(h.rankCalls()).toBe(0);
+
+    const res = await h.service.send({
+      userId: 'u1',
+      sessionId: 's1',
+      content: 'حاجة خفيفة',
+    });
+    expect(res.action).toBe('SEARCH_FOOD');
+    expect(res.food?.name).toBe('Koshari');
+    expect(h.rankCalls()).toBe(1);
+  });
+
   it('"غيره" shows the next stored result instead of searching again', async () => {
     const h = harness({ owns: true });
-    await h.service.send({ userId: 'u1', sessionId: 's1', content: 'اكل' });
+    await h.service.send({ userId: 'u1', sessionId: 's1', content: 'كشري' });
     expect(h.rankCalls()).toBe(1);
 
     const res = await h.service.send({
@@ -199,7 +219,7 @@ describe('ChatService.send', () => {
 
   it('a silent quantity edit reprices without writing chat messages', async () => {
     const h = harness({ owns: true });
-    await h.service.send({ userId: 'u1', sessionId: 's1', content: 'اكل' });
+    await h.service.send({ userId: 'u1', sessionId: 's1', content: 'كشري' });
     await h.service.send({
       userId: 'u1',
       sessionId: 's1',
@@ -226,7 +246,7 @@ describe('ChatService.send', () => {
 
   it('"اعتمد" then "تمام" places the order without another search', async () => {
     const h = harness({ owns: true });
-    await h.service.send({ userId: 'u1', sessionId: 's1', content: 'اكل' });
+    await h.service.send({ userId: 'u1', sessionId: 's1', content: 'كشري' });
 
     const drafted = await h.service.send({
       userId: 'u1',

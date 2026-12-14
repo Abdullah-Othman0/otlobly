@@ -32,6 +32,8 @@ const NOTE_FACTS: Record<string, string> = {
     'Some prices or dishes changed since the order was drafted. The updated order card is attached; ask them to confirm again.',
   below_minimum:
     'The order is below the restaurant minimum. Tell them the minimum and suggest adding something.',
+  ask_mood:
+    'Before suggesting anything, ask ONE short question about their mood: light or heavy, savory or sweet, and a budget or whether it is for a group if it fits. Do not name or suggest any dish yet.',
   no_match:
     'Nothing near them matches what they asked for. Say that plainly first, then offer the dish shown as an alternative. Never present it as what they asked for.',
 };
@@ -113,6 +115,11 @@ export class NarratorService {
       return ar
         ? 'محتاج أعرف أوصلك فين الأول. حدد مكان التوصيل من الزرار تحت.'
         : 'First I need to know where to deliver. Set your delivery location with the button below.';
+    }
+    if (note === 'ask_mood') {
+      return ar
+        ? 'قبل ما أقترح، مزاجك إيه؟ حاجة خفيفة ولا تقيلة، حادق ولا حلو؟ ولو في ميزانية أو انتو جماعة قولي.'
+        : "Before I pick: light or heavy, savory or sweet? Tell me a budget too, or if it's for a group.";
     }
     if (note === 'out_of_zone') {
       return ar
