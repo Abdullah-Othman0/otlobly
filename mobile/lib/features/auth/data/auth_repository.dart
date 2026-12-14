@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/constants/supabase_config.dart';
+import '../../../core/l10n/lang_cubit.dart';
 
 class AuthRepository {
   final GoTrueClient? _auth;
@@ -40,7 +41,7 @@ class AuthRepository {
       data: fullName != null ? {'full_name': fullName} : null,
     );
     if (response.user == null) {
-      throw const AuthException('مقدرتش أعمل الحساب. جرب تاني.');
+      throw AuthException(tr('مقدرتش أعمل الحساب. جرب تاني.', "I couldn't create the account. Try again."));
     }
     await _ensureUserRow(fullName: fullName);
   }

@@ -12,6 +12,7 @@ import '../../features/chat/data/chat_repository.dart';
 import '../../features/chat/data/supabase_chat_service.dart';
 
 import '../../features/settings/cubit/theme_cubit.dart';
+import '../l10n/lang_cubit.dart';
 
 final GetIt sl = GetIt.instance;
 
@@ -56,5 +57,10 @@ class Injection {
 
     // Theme
     sl.registerFactory<ThemeCubit>(() => ThemeCubit(sl<SharedPreferences>()));
+
+    // Language: read before the first screen, so cubits and repositories
+    // created before the app builds already speak it.
+    sl.registerLazySingleton<LangCubit>(() => LangCubit(sl<SharedPreferences>()));
+    sl<LangCubit>();
   }
 }

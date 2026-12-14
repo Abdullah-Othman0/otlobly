@@ -3,6 +3,7 @@ import 'dart:math';
 import '../../../shared/models/app_models.dart' as app;
 import 'chat_models.dart';
 import 'supabase_chat_service.dart';
+import '../../../core/l10n/lang_cubit.dart';
 
 class ZoResponse {
   final String message;
@@ -74,7 +75,7 @@ class ChatRepository {
     // recommend() also returns null without throwing (no auth session, no
     // session id). Same reasoning: live means never serve mock food.
     if (_service.isLive) {
-      throw Exception('لازم تكون مسجل دخول عشان أرد عليك. سجل دخول تاني.');
+      throw Exception(tr('لازم تكون مسجل دخول عشان أرد عليك. سجل دخول تاني.', 'You need to be signed in for me to answer. Please sign in again.'));
     }
 
     // ponytail: offline/dev fallback only — never runs against a live backend

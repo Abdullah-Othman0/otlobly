@@ -24,6 +24,8 @@ export interface ActionContext {
   args: DecisionArgs;
   /** The customer pressed a button for this action instead of typing. */
   tapped?: boolean;
+  /** The app's language; picks dish and restaurant names. */
+  lang?: 'ar' | 'en';
 }
 
 /** Something the app must collect before the conversation can go on. */
@@ -223,6 +225,7 @@ export class ActionsService {
       terms,
       exclude,
       ...filters,
+      lang: ctx.lang,
     });
     return found.length ? found : null;
   }
@@ -284,6 +287,7 @@ export class ActionsService {
         exclude: [...known],
         avoid: ctx.state.avoid,
         maxPrice: ctx.state.max_price,
+        lang: ctx.lang,
       },
     );
     const fresh = wider.filter((c) => !known.has(c.menu_item_id));
@@ -335,7 +339,7 @@ export class ActionsService {
 
   private async addItem(ctx: ActionContext): Promise<ActionResult> {
     const target = ctx.args.item
-      ? ((await this.catalog.findByName(ctx.userId, ctx.args.item)) ??
+      ? ((await this.catalog.findByName(ctx.userId, ctx.args.item, ctx.lang)) ??
         currentCandidate(ctx.state))
       : currentCandidate(ctx.state);
     if (!target) {
@@ -482,7 +486,11 @@ export class ActionsService {
     if (blocked || !quote) return blocked ?? this.unreachable(ctx.state);
 
     // Re-price from the menu: a stale or tampered cart must not set the price.
-    const cart = await this.repriced(ctx.state.cart, ctx.state.restaurant_id);
+    const cart = await this.repriced(
+      ctx.state.cart,
+      ctx.state.restaurant_id,
+      ctx.lang,
+    );
     if (!cart.length) {
       return {
         state: { ...ctx.state, cart: [], restaurant_id: null, quote: null },
@@ -575,9 +583,15 @@ export class ActionsService {
   private async repriced(
     cart: CartLine[],
     restaurantId: string,
+    lang?: 'ar' | 'en',
   ): Promise<CartLine[]> {
     const menu = new Map(
-      (await this.catalog.menuLines(cart.map((l) => l.menu_item_id)))
+      (
+        await this.catalog.menuLines(
+          cart.map((l) => l.menu_item_id),
+          lang,
+        )
+      )
         .filter((m) => m.restaurant_id === restaurantId)
         .map((m) => [m.id, m]),
     );

@@ -64,4 +64,9 @@ export class SendMessageDto {
   @IsOptional()
   @IsBoolean()
   replay?: boolean;
+
+  /** The app's language switch; decides the reply language and dish names. */
+  @IsOptional()
+  @IsIn(['ar', 'en'])
+  lang?: 'ar' | 'en';
 }

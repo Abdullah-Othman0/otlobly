@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../chat/data/chat_repository.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 /// Plan §5: 4 short taste questions → conversation_memory + taste_tags.
 class TasteOnboardingPage extends StatefulWidget {
@@ -55,7 +56,7 @@ class _TasteOnboardingPageState extends State<TasteOnboardingPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('معرفناش نحفظ إجاباتك. جرب تاني أو اضغط تخطي.')),
+          SnackBar(content: Text(context.tr('معرفناش نحفظ إجاباتك. جرب تاني أو اضغط تخطي.', "We couldn't save your answers. Try again or tap Skip."))),
         );
       }
     } finally {
@@ -88,18 +89,18 @@ class _TasteOnboardingPageState extends State<TasteOnboardingPage> {
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
                   onPressed: _saving ? null : () => _finish(skip: true),
-                  child: const Text('تخطي، هتعرفني بعدين'),
+                  child: Text(context.tr('تخطي، هتعرفني بعدين', "Skip, you'll get to know me later")),
                 ),
               ),
               const SizedBox(height: 12),
-              Text('عايزين نعرف ذوقك', style: theme.textTheme.headlineSmall),
+              Text(context.tr('عايزين نعرف ذوقك', 'Tell us your taste'), style: theme.textTheme.headlineSmall),
               const SizedBox(height: 8),
-              Text('سؤال ${_step + 1} من 4', style: theme.textTheme.bodySmall),
+              Text(context.tr('سؤال ${_step + 1} من 4', 'Question ${_step + 1} of 4'), style: theme.textTheme.bodySmall),
               const SizedBox(height: 32),
               Expanded(child: _buildStep(theme, c)),
               FilledButton(
                 onPressed: _saving ? null : _next,
-                child: Text(_saving ? 'بنحفظ…' : (_step == 3 ? 'يلا نطلب' : 'التالي')),
+                child: Text(_saving ? context.tr('بنحفظ…', 'Saving…') : (_step == 3 ? context.tr('يلا نطلب', "Let's order") : context.tr('التالي', 'Next'))),
               ),
             ],
           ),
@@ -112,22 +113,22 @@ class _TasteOnboardingPageState extends State<TasteOnboardingPage> {
     switch (_step) {
       case 0:
         return _field(
-          'لو جعان جدًا دلوقتي، إيه أول أكلة تيجي في بالك؟',
+          context.tr('لو جعان جدًا دلوقتي، إيه أول أكلة تيجي في بالك؟', "If you were really hungry now, what's the first dish that comes to mind?"),
           _anchor,
-          'مثلًا: كشري، برجر، كفتة…',
+          context.tr('مثلًا: كشري، برجر، كفتة…', 'For example: koshary, burger, kofta…'),
         );
       case 1:
         return _field(
-          'في أكل مبتاكلوش خالص؟',
+          context.tr('في أكل مبتاكلوش خالص؟', "Anything you never eat?"),
           _avoid,
-          'مثلًا: فراخ، جمبري…',
+          context.tr('مثلًا: فراخ، جمبري…', 'For example: chicken, shrimp…'),
         );
       case 2:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'لما تكون تعبان، بتحب أكل متعود عليه ولا حاجة جديدة؟',
+              context.tr('لما تكون تعبان، بتحب أكل متعود عليه ولا حاجة جديدة؟', "When you're tired, do you like something familiar or something new?"),
               style: theme.textTheme.titleMedium,
             ),
             const SizedBox(height: 16),
@@ -135,12 +136,12 @@ class _TasteOnboardingPageState extends State<TasteOnboardingPage> {
               spacing: 8,
               children: [
                 ChoiceChip(
-                  label: const Text('المتعود عليه'),
+                  label: Text(context.tr('المتعود عليه', 'Familiar')),
                   selected: _style == 'comfort',
                   onSelected: (_) => setState(() => _style = 'comfort'),
                 ),
                 ChoiceChip(
-                  label: const Text('حاجة جديدة'),
+                  label: Text(context.tr('حاجة جديدة', 'Something new')),
                   selected: _style == 'adventurous',
                   onSelected: (_) => setState(() => _style = 'adventurous'),
                 ),
@@ -152,7 +153,7 @@ class _TasteOnboardingPageState extends State<TasteOnboardingPage> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('ميزانيتك للوجبة عادة كام؟', style: theme.textTheme.titleMedium),
+            Text(context.tr('ميزانيتك للوجبة عادة كام؟', 'How much do you usually spend on a meal?'), style: theme.textTheme.titleMedium),
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
@@ -160,7 +161,7 @@ class _TasteOnboardingPageState extends State<TasteOnboardingPage> {
                 // EGP: the ranker compares this against menu prices.
                 for (final b in ['150', '300', '500'])
                   ChoiceChip(
-                    label: Text('أقل من $b جنيه'),
+                    label: Text(context.tr('أقل من $b جنيه', 'Under EGP $b')),
                     selected: _budget == b,
                     onSelected: (_) => setState(() => _budget = b),
                   ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/l10n/lang_cubit.dart';
 import '../../../../core/theme/app_colors.dart';
 
 class HelpCenterPage extends StatefulWidget {
@@ -24,58 +25,67 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
   ];
 
   // Only what the app actually does today. Add an answer when the feature ships.
-  final List<FAQItem> _faqs = [
+  List<FAQItem> get _faqs => [
     FAQItem(
-      question: 'How do I place an order?',
-      answer: 'Chat with Otlobly in Arabic or English. Tell it what you\'re craving ("عايز كشري", "something spicy") and it suggests one dish at a time. Say yes to add it, then confirm the order.',
+      question: tr('إزاي أطلب؟', 'How do I place an order?'),
+      answer: tr('اتكلم مع اطلبلي بالعربي أو الإنجليزي. قوله نفسك في إيه ("عايز كشري"، "حاجة حراقة") وهو يقترحلك طبق واحد في المرة. قول اعتمد عشان تضيفه، وبعدين أكد الطلب.', 'Chat with Otlobly in Arabic or English. Tell it what you\'re craving ("عايز كشري", "something spicy") and it suggests one dish at a time. Say yes to add it, then confirm the order.'),
       category: 'Orders',
     ),
     FAQItem(
-      question: 'Why does Otlobly ask for my location?',
-      answer: 'Restaurants only deliver within a few kilometres. Otlobly uses your delivery pin to show only kitchens that can reach you and are open right now.',
+      question: tr('ليه اطلبلي بيسأل عن مكاني؟', 'Why does Otlobly ask for my location?'),
+      answer: tr('المطاعم بتوصل لمسافة كام كيلو بس. اطلبلي بيستخدم دبوس التوصيل بتاعك عشان يوريك المطابخ اللي توصلك وفاتحة دلوقتي بس.', 'Restaurants only deliver within a few kilometres. Otlobly uses your delivery pin to show only kitchens that can reach you and are open right now.'),
       category: 'Delivery',
     ),
     FAQItem(
-      question: 'How do I change my delivery location?',
-      answer: 'Go to Profile > Delivery details. Move the map so the pin sits on your door and update your phone, building, floor and apartment.',
+      question: tr('إزاي أغير مكان التوصيل؟', 'How do I change my delivery location?'),
+      answer: tr('ادخل حسابي ثم بيانات التوصيل. حرك الخريطة لحد ما الدبوس ييجي على بابك، وحدّث رقمك والعمارة والدور والشقة.', 'Go to Profile > Delivery details. Move the map so the pin sits on your door and update your phone, building, floor and apartment.'),
       category: 'Delivery',
     ),
     FAQItem(
-      question: 'Who delivers my order?',
-      answer: 'The restaurant\'s own rider. They will call the phone number you saved if they can\'t find you, so keep it up to date.',
+      question: tr('مين اللي بيوصل طلبي؟', 'Who delivers my order?'),
+      answer: tr('طيار المطعم نفسه. هيكلمك على الرقم اللي حافظه لو ملقاكش، فخليه محدّث.', 'The restaurant\'s own rider. They will call the phone number you saved if they can\'t find you, so keep it up to date.'),
       category: 'Delivery',
     ),
     FAQItem(
-      question: 'How do delivery fees and minimums work?',
-      answer: 'Each restaurant sets its own delivery fee and minimum order. Both are shown on the order card before you confirm.',
+      question: tr('إزاي التوصيل وأقل طلب بيتحسبوا؟', 'How do delivery fees and minimums work?'),
+      answer: tr('كل مطعم بيحدد سعر التوصيل وأقل طلب بتوعه. الاتنين بيظهروا في كارت الطلب قبل ما تأكد.', 'Each restaurant sets its own delivery fee and minimum order. Both are shown on the order card before you confirm.'),
       category: 'Orders',
     ),
     FAQItem(
-      question: 'How do I pay?',
-      answer: 'Cash on delivery. Online payment is coming soon.',
+      question: tr('بدفع إزاي؟', 'How do I pay?'),
+      answer: tr('كاش عند الاستلام. الدفع أونلاين جاي قريب.', 'Cash on delivery. Online payment is coming soon.'),
       category: 'Payments',
     ),
     FAQItem(
-      question: 'How do I track my order?',
-      answer: 'Open Order History. The status changes as the restaurant accepts your order, sends it out and delivers it.',
+      question: tr('أتابع طلبي إزاي؟', 'How do I track my order?'),
+      answer: tr('افتح طلباتي. الحالة بتتغير لما المطعم يقبل طلبك، ويبعته، ويوصل.', 'Open Order History. The status changes as the restaurant accepts your order, sends it out and delivers it.'),
       category: 'Orders',
     ),
     FAQItem(
-      question: 'Can I cancel my order?',
-      answer: 'Contact support as soon as possible. Once the restaurant has started cooking it may not be possible to cancel.',
+      question: tr('أقدر ألغي طلبي؟', 'Can I cancel my order?'),
+      answer: tr('كلمنا بأسرع وقت. لو المطعم بدأ يطبخ ممكن الإلغاء ميبقاش متاح.', 'Contact support as soon as possible. Once the restaurant has started cooking it may not be possible to cancel.'),
       category: 'Orders',
     ),
     FAQItem(
-      question: 'What if something is wrong with my order?',
-      answer: 'Contact support with your order number and we will sort it out with the restaurant.',
+      question: tr('لو في مشكلة في طلبي؟', 'What if something is wrong with my order?'),
+      answer: tr('كلمنا ومعاك رقم الطلب، وهنحلها مع المطعم.', 'Contact support with your order number and we will sort it out with the restaurant.'),
       category: 'Orders',
     ),
     FAQItem(
-      question: 'Which areas do you deliver to?',
-      answer: 'We are piloting in selected Cairo neighbourhoods. If Otlobly says no restaurant delivers to you yet, we are not in your area yet.',
+      question: tr('بتوصلوا لأنهي مناطق؟', 'Which areas do you deliver to?'),
+      answer: tr('إحنا بنجرب في مناطق مختارة في القاهرة. لو اطلبلي قالك مفيش مطعم بيوصلك، يبقى لسه موصلناش منطقتك.', 'We are piloting in selected Cairo neighbourhoods. If Otlobly says no restaurant delivers to you yet, we are not in your area yet.'),
       category: 'Account',
     ),
   ];
+
+  static String _categoryLabel(String category) => switch (category) {
+        'All' => tr('الكل', 'All'),
+        'Orders' => tr('الطلبات', 'Orders'),
+        'Delivery' => tr('التوصيل', 'Delivery'),
+        'Payments' => tr('الدفع', 'Payments'),
+        'Account' => tr('الحساب', 'Account'),
+        _ => category,
+      };
 
   List<FAQItem> get _filteredFAQs {
     var list = _faqs;
@@ -106,7 +116,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
       backgroundColor: c.background,
       appBar: AppBar(
         title: Text(
-          'Help Center',
+          context.tr('المساعدة', 'Help Center'),
           style: theme.textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w500,
             color: c.onBackground,
@@ -132,7 +142,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
             child: SearchBar(
               controller: _searchController,
-              hintText: 'Search help articles...',
+              hintText: context.tr('دور في المساعدة…', 'Search help articles…'),
               onChanged: (value) => setState(() {}),
             ),
           ).animate().fadeIn(duration: 350.ms).slideY(begin: -0.15, end: 0),
@@ -149,7 +159,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: FilterChip(
-                    label: Text(category),
+                    label: Text(_categoryLabel(category)),
                     selected: isSelected,
                     onSelected: (_) => setState(() => _selectedCategory = category),
                     backgroundColor: c.surface,
@@ -214,7 +224,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
             ),
             const SizedBox(height: 24),
             Text(
-              'No articles found',
+              context.tr('ملقيناش حاجة', 'No articles found'),
               style: theme.textTheme.headlineSmall?.copyWith(
                 color: c.onBackground,
                 fontWeight: FontWeight.w500,
@@ -222,7 +232,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Try adjusting your search or category filter',
+              context.tr('جرب كلمة تانية أو قسم تاني', 'Try another search or category'),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: c.onSurfaceVariant,
               ),

@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class NoInternetPage extends StatelessWidget {
   const NoInternetPage({super.key});
@@ -38,7 +39,7 @@ class NoInternetPage extends StatelessWidget {
                 const SizedBox(height: 32),
 
                 Text(
-                  'No Internet Connection',
+                  context.tr('مفيش نت', 'No internet connection'),
                   style: theme.textTheme.headlineMedium?.copyWith(
                     color: c.onBackground,
                     fontWeight: FontWeight.w500,
@@ -49,7 +50,7 @@ class NoInternetPage extends StatelessWidget {
                 const SizedBox(height: 12),
 
                 Text(
-                  'Please check your connection and try again. We\'ll automatically reconnect when you\'re back online.',
+                  context.tr('اتأكد من الاتصال وجرب تاني. هنرجع لوحدنا أول ما النت يرجع.', "Please check your connection and try again. We'll reconnect when you're back online."),
                   style: theme.textTheme.bodyLarge?.copyWith(
                     color: c.onSurfaceVariant,
                     height: 1.7,
@@ -62,7 +63,7 @@ class NoInternetPage extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: _checkConnection,
                   icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Try Again'),
+                  label: Text(context.tr('جرب تاني', 'Try again')),
                   style: FilledButton.styleFrom(
                     backgroundColor: c.primary,
                     foregroundColor: c.onPrimary,
@@ -78,7 +79,7 @@ class NoInternetPage extends StatelessWidget {
                 TextButton(
                   onPressed: () => context.go('/chat'),
                   child: Text(
-                    'Go to Chat (Offline Mode)',
+                    context.tr('ارجع للشات (من غير نت)', 'Go to chat (offline)'),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: c.onSurfaceVariant,
                     ),

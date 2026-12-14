@@ -10,6 +10,7 @@ interface RankRow {
   name: string;
   name_ar: string | null;
   description: string;
+  description_ar: string | null;
   image_url: string;
   price: string | number;
   category: string;
@@ -20,14 +21,21 @@ interface RankRow {
   reasons: Record<string, number> | null;
 }
 
-// Customers chat in Egyptian Arabic, so the card, the replies, the cart and the
-// restaurant's Telegram ticket all use the Arabic name when there is one.
-const toCandidate = (r: RankRow): Candidate => ({
+export type Lang = 'ar' | 'en';
+
+/** The text in the app's language, falling back to the other one. */
+const pick = (lang: Lang, en: string | null, ar: string | null): string =>
+  (lang === 'en' ? en || ar : ar || en) ?? '';
+
+// Arabic is the default; the app's language switch can ask for English. The
+// restaurant's Telegram ticket reads the Arabic name from menu_items itself.
+const toCandidate = (r: RankRow, lang: Lang = 'ar'): Candidate => ({
   menu_item_id: r.menu_item_id,
   restaurant_id: r.restaurant_id,
-  restaurant_name: r.restaurant_name_ar || r.restaurant_name || 'Otlobly',
-  name: r.name_ar || r.name,
-  description: r.description,
+  restaurant_name:
+    pick(lang, r.restaurant_name, r.restaurant_name_ar) || 'Otlobly',
+  name: pick(lang, r.name, r.name_ar),
+  description: pick(lang, r.description, r.description_ar),
   image_url: r.image_url,
   price: Number(r.price),
   category: r.category,
@@ -68,6 +76,7 @@ export class CatalogRepo {
       avoid?: string[];
       /** Most a single dish may cost. */
       maxPrice?: number | null;
+      lang?: Lang;
     } = {},
   ): Promise<Candidate[]> {
     const terms = opts.terms ?? [];
@@ -87,9 +96,10 @@ export class CatalogRepo {
     // Dishes whose NAME carries more of the words come first; a word that is
     // only in another dish's description ("…and salad") must not outrank it.
     const res = await this.db.query<RankRow>(
-      `select r.*, rr.name_ar as restaurant_name_ar
+      `select r.*, rr.name_ar as restaurant_name_ar, mi.description_ar
        from public.rank_menu_items($1, $2) r
        left join public.restaurants rr on rr.id = r.restaurant_id
+       left join public.menu_items mi on mi.id = r.menu_item_id
        where (cardinality($3::text[]) = 0 or exists (
                 select 1 from unnest($3::text[]) w where ${MATCHES}))
          and not (r.menu_item_id = any($4::uuid[]))
@@ -103,29 +113,35 @@ export class CatalogRepo {
        limit $5`,
       [userId, fetch, terms, exclude, limit, avoid, maxPrice],
     );
-    return res.rows.map(toCandidate);
+    return res.rows.map((r) => toCandidate(r, opts.lang));
   }
 
   /** Same reachability rules as rank(): a named dish from a closed or
    *  out-of-range kitchen is not found. */
-  async findByName(userId: string, name: string): Promise<Candidate | null> {
+  async findByName(
+    userId: string,
+    name: string,
+    lang?: Lang,
+  ): Promise<Candidate | null> {
     const res = await this.db.query<RankRow>(
-      `select r.*, rr.name_ar as restaurant_name_ar
+      `select r.*, rr.name_ar as restaurant_name_ar, mi.description_ar
        from public.rank_menu_items($1, 500) r
-       left join public.restaurants rr on rr.id = r.restaurant_id,
+       left join public.restaurants rr on rr.id = r.restaurant_id
+       left join public.menu_items mi on mi.id = r.menu_item_id,
        (select $2::text as w) q
        where ${MATCHES}
        order by length(r.name), r.final_score desc
        limit 1`,
       [userId, name],
     );
-    return res.rows[0] ? toCandidate(res.rows[0]) : null;
+    return res.rows[0] ? toCandidate(res.rows[0], lang) : null;
   }
 
   /** Current menu truth for the cart lines — the cart's own prices are
    *  never trusted at order time. */
   async menuLines(
     ids: string[],
+    lang: Lang = 'ar',
   ): Promise<
     { id: string; name: string; price: number; restaurant_id: string }[]
   > {
@@ -136,10 +152,13 @@ export class CatalogRepo {
       price: string;
       restaurant_id: string;
     }>(
-      `select id, coalesce(nullif(name_ar, ''), name) as name, price, restaurant_id
+      `select id,
+              case when $2 = 'en' then coalesce(nullif(name, ''), name_ar)
+                   else coalesce(nullif(name_ar, ''), name) end as name,
+              price, restaurant_id
        from public.menu_items
        where id = any($1::uuid[]) and available = true`,
-      [ids],
+      [ids, lang],
     );
     return res.rows.map((r) => ({ ...r, price: Number(r.price) }));
   }

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../data/chat_models.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class ChatBubble extends StatelessWidget {
   final ChatMessage message;
@@ -69,7 +70,7 @@ class ChatBubble extends StatelessWidget {
               child: FilledButton.tonalIcon(
                 onPressed: onSetDelivery,
                 icon: const Icon(Icons.location_on_outlined, size: 18),
-                label: const Text('حدد مكان التوصيل'),
+                label: Text(context.tr('حدد مكان التوصيل', 'Set delivery location')),
               ),
             ),
           if (showTimestamp)
@@ -128,7 +129,7 @@ class ChatBubble extends StatelessWidget {
     final item = message.foodItem;
     if (item == null) return _buildTextBubble(context, false);
 
-    final place = item.restaurantName?.isNotEmpty == true ? item.restaurantName! : 'المطعم';
+    final place = item.restaurantName?.isNotEmpty == true ? item.restaurantName! : context.tr('المطعم', 'the restaurant');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,9 +205,10 @@ class ChatBubble extends StatelessWidget {
                       '${item.formattedPrice} · $place',
                       style: theme.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
                     ),
-                    // Descriptions are still English in the catalog; an English line under an
-                    // Arabic dish name reads as a different dish.
-                    if (_hasArabic(item.description)) ...[
+                    // A description in the other language under the dish name reads
+                    // as a different dish, so it shows only when it matches.
+                    if (item.description.isNotEmpty &&
+                        _hasArabic(item.description) == context.isArabic) ...[
                       const SizedBox(height: 4),
                       Text(
                         item.description,
@@ -230,8 +232,8 @@ class ChatBubble extends StatelessWidget {
             spacing: 8,
             runSpacing: 6,
             children: [
-              _ChatChip(label: 'اعتمد', filled: true, onTap: onAccept),
-              _ChatChip(label: 'غيره', onTap: onDeny),
+              _ChatChip(label: context.tr('اعتمد', 'Sounds good'), filled: true, onTap: onAccept),
+              _ChatChip(label: context.tr('غيره', 'Something else'), onTap: onDeny),
             ],
           ),
         ],
@@ -273,7 +275,7 @@ class ChatBubble extends StatelessWidget {
                     Icon(Icons.check_circle_rounded, size: 18, color: c.primary),
                     const SizedBox(width: 6),
                     Text(
-                      'طلب رقم ${order.orderId.substring(0, order.orderId.length.clamp(0, 8)).toUpperCase()}',
+                      context.tr('طلب رقم', 'Order') + ' ${order.orderId.substring(0, order.orderId.length.clamp(0, 8)).toUpperCase()}',
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: c.primary,
                         fontWeight: FontWeight.w600,
@@ -283,7 +285,7 @@ class ChatBubble extends StatelessWidget {
                 )
               else
                 Text(
-                  'طلبك',
+                  context.tr('طلبك', 'Your order'),
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: c.onBackground,
                     fontWeight: FontWeight.w600,
@@ -295,21 +297,24 @@ class ChatBubble extends StatelessWidget {
               ),
               Divider(height: 20, color: c.outlineVariant),
               // Every charge visible before the button, never after it.
-              _priceRow(context, 'الأكل', order.subtotal),
+              _priceRow(context, context.tr('الأكل', 'Food'), order.subtotal),
               const SizedBox(height: 4),
               // Egyptian menu prices include VAT; a "Tax EGP 0" row is noise.
               if (order.tax > 0) ...[
-                _priceRow(context, 'الضريبة', order.tax),
+                _priceRow(context, context.tr('الضريبة', 'Tax'), order.tax),
                 const SizedBox(height: 4),
               ],
-              _priceRow(context, 'التوصيل', order.deliveryFee),
+              _priceRow(context, context.tr('التوصيل', 'Delivery'), order.deliveryFee),
               const SizedBox(height: 8),
-              _priceRow(context, 'الإجمالي', order.total, emphasize: true),
+              _priceRow(context, context.tr('الإجمالي', 'Total'), order.total, emphasize: true),
               // Say it before the tap, not after a refusal.
               if (editable && order.subtotal < order.minOrder) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'أقل طلب ${egp(order.minOrder)}، زود ${egp(order.minOrder - order.subtotal)} كمان',
+                  context.tr(
+                    'أقل طلب ${egp(order.minOrder)}، زود ${egp(order.minOrder - order.subtotal)} كمان',
+                    'Minimum order ${egp(order.minOrder)}. Add ${egp(order.minOrder - order.subtotal)} more.',
+                  ),
                   style: theme.textTheme.bodySmall?.copyWith(color: c.error),
                 ),
               ],
@@ -321,7 +326,10 @@ class ChatBubble extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text(
                       // Every order is delivered by the restaurant's rider.
-                      'هيوصل حوالي ${DateFormat('h:mm').format(order.estimatedDelivery!)}',
+                      context.tr(
+                        'هيوصل حوالي ${DateFormat('h:mm').format(order.estimatedDelivery!)}',
+                        'Arrives around ${DateFormat('h:mm a', 'en').format(order.estimatedDelivery!)}',
+                      ),
                       style: theme.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
                     ),
                   ],
@@ -353,7 +361,7 @@ class ChatBubble extends StatelessWidget {
                               child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary),
                             )
                             // The amount sits on the button: no surprise at the tap.
-                            : Text('اطلب · ${egp(order.total)} كاش'),
+                            : Text(context.tr('اطلب · ${egp(order.total)} كاش', 'Order · ${egp(order.total)} cash')),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -361,7 +369,7 @@ class ChatBubble extends StatelessWidget {
                   child: TextButton(
                     onPressed: orderLoading ? null : onAddMore,
                     child: Text(
-                      'زود حاجة تانية',
+                      context.tr('زود حاجة تانية', 'Add something else'),
                       style: theme.textTheme.labelLarge?.copyWith(color: c.onSurfaceVariant),
                     ),
                   ),
@@ -379,7 +387,7 @@ class ChatBubble extends StatelessWidget {
                       side: BorderSide(color: c.outline),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    child: const Text('تابع طلبك'),
+                    child: Text(context.tr('تابع طلبك', 'Track your order')),
                   ),
                 ),
               ],
@@ -511,7 +519,7 @@ class _QuantityStepper extends StatelessWidget {
           _StepperButton(
             // One is the floor for "less"; removing is its own explicit icon.
             icon: quantity > 1 ? Icons.remove_rounded : Icons.delete_outline_rounded,
-            semanticLabel: quantity > 1 ? 'شيل واحد' : 'شيل الطبق',
+            semanticLabel: quantity > 1 ? context.tr('شيل واحد', 'Remove one') : context.tr('شيل الطبق', 'Remove dish'),
             onTap: () => onChanged(quantity - 1),
           ),
           SizedBox(
@@ -526,7 +534,7 @@ class _QuantityStepper extends StatelessWidget {
           ),
           _StepperButton(
             icon: Icons.add_rounded,
-            semanticLabel: 'زود واحد',
+            semanticLabel: context.tr('زود واحد', 'Add one'),
             onTap: quantity >= 20 ? null : () => onChanged(quantity + 1),
           ),
         ],

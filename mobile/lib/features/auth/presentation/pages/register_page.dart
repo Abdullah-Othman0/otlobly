@@ -7,6 +7,7 @@ import '../../../../core/constants/supabase_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../cubit/auth_cubit.dart';
 import '../widgets/auth_header.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -37,7 +38,7 @@ class _RegisterPageState extends State<RegisterPage> {
       final c = AppColors.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('لازم توافق على الشروط والأحكام الأول'),
+          content: Text(context.tr('لازم توافق على الشروط والأحكام الأول', 'Please accept the terms and conditions first')),
           behavior: SnackBarBehavior.floating,
           backgroundColor: c.error,
         ),
@@ -77,7 +78,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     final lc = AppColors.of(context);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text(state.errorMessage ?? 'معرفناش نعمل الحساب، جرب تاني'),
+                        content: Text(state.errorMessage ?? context.tr('معرفناش نعمل الحساب، جرب تاني', "We couldn't create the account. Try again.")),
                         behavior: SnackBarBehavior.floating,
                         backgroundColor: lc.error,
                       ),
@@ -108,7 +109,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         .slideY(begin: 0.15, end: 0),
                     const SizedBox(height: 32),
                     Text(
-                      'اعمل حساب',
+                      context.tr('اعمل حساب', 'Create an account'),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineLarge?.copyWith(
                         color: c.onBackground,
@@ -117,7 +118,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     ).animate().fadeIn(duration: 350.ms, delay: 200.ms).slideY(begin: 0.15, end: 0),
                     const SizedBox(height: 8),
                     Text(
-                      'سجل وقول عايز تاكل إيه، وإحنا نوصلهولك',
+                      context.tr('سجل وقول عايز تاكل إيه، وإحنا نوصلهولك', "Sign up, tell us what you want to eat, and we'll deliver it"),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: c.textMuted,
@@ -135,14 +136,14 @@ class _RegisterPageState extends State<RegisterPage> {
                             style: theme.textTheme.bodyLarge?.copyWith(
                               color: c.onBackground,
                             ),
-                            decoration: const InputDecoration(
-                              labelText: 'الاسم',
-                              hintText: 'أحمد محمد',
+                            decoration: InputDecoration(
+                              labelText: context.tr('الاسم', 'Name'),
+                              hintText: context.tr('أحمد محمد', 'Ahmed Mohamed'),
                               prefixIcon: Icon(Icons.person_outline_rounded),
                             ),
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
-                                return 'اكتب اسمك';
+                                return context.tr('اكتب اسمك', 'Enter your name');
                               }
                               return null;
                             },
@@ -155,17 +156,17 @@ class _RegisterPageState extends State<RegisterPage> {
                             style: theme.textTheme.bodyLarge?.copyWith(
                               color: c.onBackground,
                             ),
-                            decoration: const InputDecoration(
-                              labelText: 'الإيميل',
+                            decoration: InputDecoration(
+                              labelText: context.tr('الإيميل', 'Email'),
                               hintText: 'you@example.com',
                               prefixIcon: Icon(Icons.email_outlined),
                             ),
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
-                                return 'اكتب الإيميل';
+                                return context.tr('اكتب الإيميل', 'Enter your email');
                               }
                               if (!RegExp(r'^[\w-\.+]+@([\w-]+\.)+[\w-]{2,}$').hasMatch(value)) {
-                                return 'الإيميل ده مش مظبوط';
+                                return context.tr('الإيميل ده مش مظبوط', "That email doesn't look right");
                               }
                               return null;
                             },
@@ -179,7 +180,7 @@ class _RegisterPageState extends State<RegisterPage> {
                               color: c.onBackground,
                             ),
                             decoration: InputDecoration(
-                              labelText: 'الباسورد',
+                              labelText: context.tr('الباسورد', 'Password'),
                               hintText: '••••••••',
                               prefixIcon: const Icon(Icons.lock_outline_rounded),
                               suffixIcon: IconButton(
@@ -191,10 +192,10 @@ class _RegisterPageState extends State<RegisterPage> {
                             ),
                             validator: (value) {
                               if (value == null || value.isEmpty) {
-                                return 'اكتب باسورد';
+                                return context.tr('اكتب باسورد', 'Enter a password');
                               }
                               if (value.length < 6) {
-                                return 'الباسورد لازم 6 حروف على الأقل';
+                                return context.tr('الباسورد لازم 6 حروف على الأقل', 'Password needs at least 6 characters');
                               }
                               return null;
                             },
@@ -225,9 +226,9 @@ class _RegisterPageState extends State<RegisterPage> {
                                   height: 1.5,
                                 ),
                                 children: [
-                                  const TextSpan(text: 'موافق على '),
+                                  TextSpan(text: context.tr('موافق على ', 'I agree to the ')),
                                   TextSpan(
-                                    text: 'الشروط والأحكام',
+                                    text: context.tr('الشروط والأحكام', 'terms and conditions'),
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: c.primary,
                                       fontWeight: FontWeight.w600,
@@ -267,7 +268,7 @@ class _RegisterPageState extends State<RegisterPage> {
                                     ),
                                   )
                                 : Text(
-                                    'اعمل الحساب',
+                                    context.tr('اعمل الحساب', 'Create account'),
                                     style: theme.textTheme.labelLarge,
                                   ),
                           );
@@ -290,7 +291,7 @@ class _RegisterPageState extends State<RegisterPage> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          'عندك حساب؟ ',
+                          context.tr('عندك حساب؟ ', 'Have an account? '),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: c.textMuted,
                           ),
@@ -298,7 +299,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         TextButton(
                           onPressed: () => context.pop(),
                           child: Text(
-                            'سجل دخول',
+                            context.tr('سجل دخول', 'Sign in'),
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: c.primary,
                               fontWeight: FontWeight.w600,

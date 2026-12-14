@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/models/app_models.dart' as models;
+import '../../../../core/l10n/lang_cubit.dart';
 
 class NotificationTile extends StatelessWidget {
   final models.AppNotification notification;
@@ -150,15 +151,15 @@ class NotificationTile extends StatelessWidget {
     final difference = now.difference(dateTime);
 
     if (difference.inMinutes < 1) {
-      return 'Just now';
+      return tr('دلوقتي', 'Just now');
     } else if (difference.inMinutes < 60) {
-      return '${difference.inMinutes}m';
+      return tr('${difference.inMinutes} د', '${difference.inMinutes}m');
     } else if (difference.inHours < 24) {
-      return '${difference.inHours}h';
+      return tr('${difference.inHours} س', '${difference.inHours}h');
     } else if (difference.inDays < 7) {
-      return '${difference.inDays}d';
+      return tr('${difference.inDays} ي', '${difference.inDays}d');
     } else {
-      return DateFormat('MMM d').format(dateTime);
+      return DateFormat('MMM d', currentLang.name).format(dateTime);
     }
   }
 }

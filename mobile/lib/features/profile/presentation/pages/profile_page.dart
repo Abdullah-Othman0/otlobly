@@ -8,6 +8,7 @@ import '../../../../core/constants/supabase_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/cubit/auth_cubit.dart';
 import '../../../settings/cubit/theme_cubit.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -25,7 +26,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final u = _currentUser;
     final name = u?.userMetadata?['full_name'] as String?;
     if (name != null && name.trim().isNotEmpty) return name.trim();
-    return u?.email?.split('@').first ?? 'Guest';
+    return u?.email?.split('@').first ?? tr('ضيف', 'Guest');
   }
 
   @override
@@ -37,7 +38,7 @@ class _ProfilePageState extends State<ProfilePage> {
       backgroundColor: c.background,
       appBar: AppBar(
         title: Text(
-          'Profile',
+          context.tr('حسابي', 'Profile'),
           style: theme.textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w500,
             color: c.onBackground,
@@ -102,49 +103,51 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(height: 24),
           _buildAppearanceSection(),
           const SizedBox(height: 24),
+          _buildLanguageSection(),
+          const SizedBox(height: 24),
           _buildSection(
-            title: 'الحساب',
+            title: context.tr('الحساب', 'Account'),
             items: [
               _ProfileMenuItem(
                 icon: Icons.location_on_outlined,
-                title: 'بيانات التوصيل',
-                subtitle: 'المكان والتليفون والعنوان',
+                title: context.tr('بيانات التوصيل', 'Delivery details'),
+                subtitle: context.tr('المكان والتليفون والعنوان', 'Location, phone and address'),
                 onTap: () => context.push('/delivery-details'),
               ),
               _ProfileMenuItem(
                 icon: Icons.restaurant_menu_rounded,
-                title: 'ذوقك في الأكل',
-                subtitle: 'الأكل اللي بتحبه والحساسية',
+                title: context.tr('ذوقك في الأكل', 'Your taste'),
+                subtitle: context.tr('الأكل اللي بتحبه والحساسية', 'Food you like and allergies'),
                 onTap: () {},
               ),
               _ProfileMenuItem(
                 icon: Icons.notifications_outlined,
-                title: 'الإشعارات',
-                subtitle: 'إشعارات التليفون والإيميل',
+                title: context.tr('الإشعارات', 'Notifications'),
+                subtitle: context.tr('إشعارات التليفون والإيميل', 'Phone and email notifications'),
                 onTap: () => context.push('/notifications'),
               ),
             ],
           ),
           const SizedBox(height: 24),
           _buildSection(
-            title: 'المساعدة',
+            title: context.tr('المساعدة', 'Help'),
             items: [
               _ProfileMenuItem(
                 icon: Icons.help_outline_rounded,
-                title: 'أسئلة شائعة',
-                subtitle: 'إزاي تطلب وتتابع',
+                title: context.tr('أسئلة شائعة', 'FAQ'),
+                subtitle: context.tr('إزاي تطلب وتتابع', 'How to order and track'),
                 onTap: () => context.push('/help'),
               ),
               _ProfileMenuItem(
                 icon: Icons.contact_support_outlined,
-                title: 'كلمنا',
-                subtitle: 'شات أو إيميل أو تليفون',
+                title: context.tr('كلمنا', 'Contact us'),
+                subtitle: context.tr('شات أو إيميل أو تليفون', 'Chat, email or phone'),
                 onTap: () => context.push('/contact-support'),
               ),
               _ProfileMenuItem(
                 icon: Icons.description_outlined,
-                title: 'الشروط والأحكام',
-                subtitle: 'الاتفاقيات القانونية',
+                title: context.tr('الشروط والأحكام', 'Terms & Conditions'),
+                subtitle: context.tr('الاتفاقيات القانونية', 'Legal agreements'),
                 onTap: () => context.push('/terms'),
               ),
             ],
@@ -166,7 +169,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
               child: Text(
-                'Sign Out',
+                context.tr('تسجيل خروج', 'Sign out'),
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: c.error,
                 ),
@@ -175,7 +178,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ).animate().fadeIn(duration: 350.ms, delay: 400.ms),
           const SizedBox(height: 40),
           Text(
-            'Otlobly v1.0.0',
+            context.tr('اطلبلي v1.0.0', 'Otlobly v1.0.0'),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
               color: c.onSurfaceVariant.withValues(alpha: 0.5),
@@ -194,7 +197,7 @@ class _ProfilePageState extends State<ProfilePage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Appearance',
+          context.tr('المظهر', 'Appearance'),
           style: theme.textTheme.labelMedium?.copyWith(
             color: c.onSurfaceVariant,
             fontWeight: FontWeight.w500,
@@ -214,9 +217,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   final isLast = mode == ThemeMode.values.last;
                   final isSelected = state.mode == mode;
                   final label = switch (mode) {
-                    ThemeMode.system => 'System',
-                    ThemeMode.light => 'Light',
-                    ThemeMode.dark => 'Dark',
+                    ThemeMode.system => context.tr('زي التليفون', 'System'),
+                    ThemeMode.light => context.tr('فاتح', 'Light'),
+                    ThemeMode.dark => context.tr('غامق', 'Dark'),
                   };
                   final icon = switch (mode) {
                     ThemeMode.system => Icons.brightness_auto_outlined,
@@ -242,12 +245,71 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                       if (!isLast)
                         Padding(
-                          padding: const EdgeInsets.only(left: 56),
+                          padding: const EdgeInsetsDirectional.only(start: 56),
                           child: Container(height: 1, color: c.outlineVariant),
                         ),
                     ],
                   );
                 }).toList(),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLanguageSection() {
+    final theme = Theme.of(context);
+    final c = AppColors.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.tr('اللغة', 'Language'),
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: c.onSurfaceVariant,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0.05,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: BlocBuilder<LangCubit, AppLang>(
+            builder: (context, lang) {
+              // Each language is named in itself, so it can be found from
+              // either side.
+              const options = [(AppLang.ar, 'عربي'), (AppLang.en, 'English')];
+              return Column(
+                children: [
+                  for (final (value, label) in options) ...[
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                      leading: Icon(Icons.translate_rounded, color: c.onSurfaceVariant, size: 20),
+                      title: Text(
+                        label,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: c.onBackground,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      trailing: lang == value
+                          ? Icon(Icons.check_circle, color: c.primary, size: 20)
+                          : null,
+                      onTap: () => context.read<LangCubit>().set(value),
+                    ),
+                    if (value != options.last.$1)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 56),
+                        child: Container(height: 1, color: c.outlineVariant),
+                      ),
+                  ],
+                ],
               );
             },
           ),

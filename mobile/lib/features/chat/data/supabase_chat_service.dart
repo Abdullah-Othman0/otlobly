@@ -9,6 +9,7 @@ import '../../../core/constants/api_config.dart';
 import '../../../core/constants/supabase_config.dart';
 import '../../../shared/models/app_models.dart' as app;
 import 'chat_models.dart';
+import '../../../core/l10n/lang_cubit.dart';
 
 /// The server has no chat session with this id for the signed-in user, e.g.
 /// it belonged to the account that was signed in before.
@@ -16,7 +17,7 @@ class ChatSessionNotFound implements Exception {
   const ChatSessionNotFound();
 
   @override
-  String toString() => 'المحادثة دي مش موجودة. ابدأ محادثة جديدة.';
+  String toString() => tr('المحادثة دي مش موجودة. ابدأ محادثة جديدة.', "This chat doesn't exist any more. Start a new chat.");
 }
 
 bool _isSessionNotFound(String body) {
@@ -106,21 +107,23 @@ class SupabaseChatService {
           if (silent) 'silent': true,
           // A retry of a turn the server already logged: don't log it twice.
           if (replay) 'replay': true,
+          // The language the bot answers in and names dishes in.
+          'lang': currentLang.name,
         }),
       ).timeout(const Duration(seconds: 60));
     } on TimeoutException {
-      throw Exception('النت بطيء أو السيرفر لسه بيصحى. جرب تاني كمان شوية.');
+      throw Exception(tr('النت بطيء أو السيرفر لسه بيصحى. جرب تاني كمان شوية.', 'The connection is slow or the server is still waking up. Try again in a bit.'));
     }
 
     if (res.statusCode == 401) {
-      throw Exception('الجلسة خلصت. سجل دخول تاني.');
+      throw Exception(tr('الجلسة خلصت. سجل دخول تاني.', 'Your session expired. Please sign in again.'));
     }
     if (res.statusCode == 404 && _isSessionNotFound(res.body)) {
       throw const ChatSessionNotFound();
     }
     // Any 2xx: NestJS answers POST with 201 by default, not 200.
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('حصلت مشكلة ومقدرتش أرد دلوقتي (${res.statusCode}). جرب تاني.');
+      throw Exception(tr('حصلت مشكلة ومقدرتش أرد دلوقتي (${res.statusCode}). جرب تاني.', "Something went wrong and I couldn't answer (${res.statusCode}). Try again."));
     }
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (body['error'] != null) throw Exception(body['error'].toString());
@@ -140,7 +143,7 @@ class SupabaseChatService {
     }
 
     return ZoRemoteResult(
-      message: data['message'] as String? ?? 'جرب ده، ممكن يعجبك.',
+      message: data['message'] as String? ?? tr('جرب ده، ممكن يعجبك.', 'Try this one, you might like it.'),
       // The agent decides what this turn is: a dish, an order draft, or talk.
       type: _parseType(data['type'] as String? ?? (food != null ? 'food_card' : 'text')),
       phase: data['state'] as String? ?? '',
@@ -325,15 +328,16 @@ class SupabaseChatService {
 
     final rows = await c
         .from('orders')
-        .select('*, order_items(*), restaurants(name)')
+        .select('*, order_items(*, menu_items(name, name_ar)), restaurants(name, name_ar)')
         .eq('user_id', userId)
         .order('created_at', ascending: false);
 
     return (rows as List).map((r) {
       final createdAt = DateTime.parse(r['created_at'] as String).toLocal();
-      final restaurantName =
-          (r['restaurants'] is Map ? r['restaurants']['name'] as String? : null) ??
-              'Otlobly';
+      final restaurant = r['restaurants'] is Map ? r['restaurants'] as Map : null;
+      final restaurantName = restaurant == null
+          ? tr('اطلبلي', 'Otlobly')
+          : localName(restaurant['name'] as String?, restaurant['name_ar'] as String?);
       return app.Order(
         id: r['id'].toString(),
         orderId: (r['id'] as String).substring(0, 8).toUpperCase(),
@@ -347,7 +351,14 @@ class SupabaseChatService {
               (i) => app.OrderItem(
                 foodItem: app.FoodItem(
                   id: i['menu_item_id']?.toString() ?? '',
-                  name: i['name'] as String,
+                  // The name saved with the order, unless the dish is still on
+                  // the menu with a name in the language in use.
+                  name: i['menu_items'] is Map
+                      ? localName(
+                          (i['menu_items'] as Map)['name'] as String? ?? i['name'] as String,
+                          (i['menu_items'] as Map)['name_ar'] as String? ?? i['name'] as String,
+                        )
+                      : i['name'] as String,
                   description: '',
                   imageUrl: '',
                   price: (i['price_at_order'] as num? ?? i['unit_price'] as num? ?? 0)
@@ -378,15 +389,20 @@ class SupabaseChatService {
   List<ChatMessage> _welcomeMessages() => [
         ChatMessage(
           id: uuid.v4(),
-          content:
-              'أهلا! قولي نفسك في إيه وأنا أدورلك على أحسن حاجة قريبة منك.',
+          content: tr(
+            'أهلا! قولي نفسك في إيه وأنا أدورلك على أحسن حاجة قريبة منك.',
+            "Hi! Tell me what you're craving and I'll find the best thing near you.",
+          ),
           sender: MessageSender.assistant,
           type: MessageType.text,
           timestamp: DateTime.now().subtract(const Duration(minutes: 1)),
         ),
         ChatMessage(
           id: uuid.v4(),
-          content: 'جرب: "عايز حاجة حراقة" أو "برجر بأقل من 200" أو "عايز كشري".',
+          content: tr(
+            'جرب: "عايز حاجة حراقة" أو "برجر بأقل من 200" أو "عايز كشري".',
+            'Try: "something spicy", "a burger under 200" or "koshary".',
+          ),
           sender: MessageSender.assistant,
           type: MessageType.text,
           timestamp: DateTime.now(),

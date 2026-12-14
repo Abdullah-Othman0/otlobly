@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/l10n/lang_cubit.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/brand_mark.dart';
 import '../../../settings/cubit/theme_cubit.dart';
@@ -28,13 +29,23 @@ class ChatSidebar extends StatelessWidget {
                   const BrandMark(size: 30),
                   const SizedBox(width: 10),
                   Text(
-                    'اطلبلي',
+                    context.tr('اطلبلي', 'Otlobly'),
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: c.onBackground,
                     ),
                   ),
                   const Spacer(),
+                  TextButton(
+                    onPressed: () => context.read<LangCubit>().toggle(),
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.onSurfaceVariant,
+                      minimumSize: const Size(40, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    // Names the language it switches to, in that language.
+                    child: Text(context.tr('English', 'عربي')),
+                  ),
                   BlocBuilder<ThemeCubit, ThemeState>(
                     builder: (context, state) {
                       return IconButton(
@@ -48,7 +59,7 @@ class ChatSidebar extends StatelessWidget {
                           color: c.onSurfaceVariant,
                           size: 20,
                         ),
-                        tooltip: 'غير الثيم',
+                        tooltip: context.tr('غير الثيم', 'Change theme'),
                       );
                     },
                   ),
@@ -63,11 +74,11 @@ class ChatSidebar extends StatelessWidget {
                   Navigator.of(context).pop();
                 },
                 icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('محادثة جديدة'),
+                label: Text(context.tr('محادثة جديدة', 'New chat')),
                 style: FilledButton.styleFrom(
                   backgroundColor: c.primary,
                   foregroundColor: c.onPrimary,
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -80,7 +91,7 @@ class ChatSidebar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Text(
-                'آخر المحادثات',
+                context.tr('آخر المحادثات', 'Recent chats'),
                 style: theme.textTheme.titleSmall?.copyWith(
                   color: c.textMuted,
                 ),
@@ -94,7 +105,7 @@ class ChatSidebar extends StatelessWidget {
                   if (state.sessions.isEmpty) {
                     return Center(
                       child: Text(
-                        'مفيش محادثات لسه',
+                        context.tr('مفيش محادثات لسه', 'No chats yet'),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: c.textMuted,
                         ),
@@ -136,14 +147,14 @@ class ChatSidebar extends StatelessWidget {
             ),
             const Divider(height: 1),
             const SizedBox(height: 4),
-            const _NavItem(icon: Icons.receipt_long_outlined, label: 'Orders', route: '/orders'),
-            const _NavItem(icon: Icons.notifications_none_rounded, label: 'Notifications', route: '/notifications'),
-            const _NavItem(icon: Icons.help_outline_rounded, label: 'Help Center', route: '/help'),
-            const _NavItem(icon: Icons.description_outlined, label: 'Terms & Conditions', route: '/terms'),
+            _NavItem(icon: Icons.receipt_long_outlined, label: context.tr('طلباتي', 'Orders'), route: '/orders'),
+            _NavItem(icon: Icons.notifications_none_rounded, label: context.tr('الإشعارات', 'Notifications'), route: '/notifications'),
+            _NavItem(icon: Icons.help_outline_rounded, label: context.tr('المساعدة', 'Help Center'), route: '/help'),
+            _NavItem(icon: Icons.description_outlined, label: context.tr('الشروط والأحكام', 'Terms & Conditions'), route: '/terms'),
             const SizedBox(height: 4),
             const Divider(height: 1),
             const SizedBox(height: 4),
-            const _NavItem(icon: Icons.person_outline_rounded, label: 'Profile', route: '/profile'),
+            _NavItem(icon: Icons.person_outline_rounded, label: context.tr('حسابي', 'Profile'), route: '/profile'),
             const SizedBox(height: 8),
           ],
         ),

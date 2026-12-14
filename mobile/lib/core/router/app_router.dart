@@ -17,6 +17,7 @@ import '../../features/legal/presentation/pages/terms_page.dart';
 import '../../features/error/presentation/pages/no_internet_page.dart';
 import '../../features/error/presentation/pages/error_page.dart';
 import '../../features/error/presentation/pages/loading_page.dart';
+import '../../core/l10n/lang_cubit.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -100,18 +101,18 @@ final GoRouter appRouter = GoRouter(
       path: '/error',
       name: 'error',
       builder: (context, state) => ErrorPage(
-        message: state.uri.queryParameters['message'] ?? 'Something went wrong',
+        message: state.uri.queryParameters['message'] ?? tr('حصلت مشكلة', 'Something went wrong'),
       ),
     ),
     GoRoute(
       path: '/loading',
       name: 'loading',
       builder: (context, state) => LoadingPage(
-        message: state.uri.queryParameters['message'] ?? 'Loading...',
+        message: state.uri.queryParameters['message'] ?? tr('ثانية واحدة…', 'Loading…'),
       ),
     ),
   ],
   errorBuilder: (context, state) => ErrorPage(
-    message: 'Page not found: ${state.uri}',
+    message: tr('الصفحة دي مش موجودة', 'Page not found'),
   ),
 );
