@@ -9,6 +9,7 @@ import '../../../../core/widgets/brand_mark.dart';
 import '../../../auth/cubit/auth_cubit.dart';
 import '../../../onboarding/presentation/pages/onboarding_page.dart';
 import '../../../onboarding/presentation/pages/taste_onboarding_page.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
@@ -111,7 +112,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                       child: Column(
                         children: [
                           Text(
-                            'اطلبلي',
+                            context.tr('اطلبلي', 'Otlobly'),
                             style: theme.textTheme.displayMedium?.copyWith(
                               fontWeight: FontWeight.w700,
                               color: c.onBackground,
@@ -120,7 +121,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            'قول عايز تاكل إيه',
+                            context.tr('قول عايز تاكل إيه', 'Say what you want to eat'),
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: c.onSurfaceVariant,
                             ),
@@ -148,7 +149,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'ثانية واحدة…',
+                          context.tr('ثانية واحدة…', 'One second…'),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: c.onSurfaceVariant.withValues(alpha: 0.6),
                           ),

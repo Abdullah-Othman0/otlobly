@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class ContactSupportPage extends StatefulWidget {
   const ContactSupportPage({super.key});
@@ -27,6 +28,17 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
     'Other',
   ];
 
+  static String _topicLabel(String topic) => switch (topic) {
+        'General Inquiry' => tr('استفسار عام', 'General inquiry'),
+        'Order Issue' => tr('مشكلة في طلب', 'Order issue'),
+        'Refund Request' => tr('استرجاع فلوس', 'Refund request'),
+        'Technical Problem' => tr('مشكلة في الأبلكيشن', 'Technical problem'),
+        'Restaurant Feedback' => tr('رأيك في مطعم', 'Restaurant feedback'),
+        'Driver Feedback' => tr('رأيك في الطيار', 'Rider feedback'),
+        'Account & Billing' => tr('الحساب والفلوس', 'Account & billing'),
+        _ => tr('حاجة تانية', 'Other'),
+      };
+
   @override
   void dispose() {
     _messageController.dispose();
@@ -42,7 +54,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
       backgroundColor: c.background,
       appBar: AppBar(
         title: Text(
-          'Contact Support',
+          context.tr('كلمنا', 'Contact support'),
           style: theme.textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w500,
             color: c.onBackground,
@@ -62,7 +74,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Quick Help',
+              context.tr('مساعدة سريعة', 'Quick help'),
               style: theme.textTheme.titleLarge?.copyWith(
                 color: c.onBackground,
                 fontWeight: FontWeight.w500,
@@ -74,8 +86,8 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                 Expanded(
                   child: _QuickActionCard(
                     icon: Icons.chat_rounded,
-                    title: 'Live Chat',
-                    subtitle: 'Chat with an agent now',
+                    title: context.tr('شات مباشر', 'Live chat'),
+                    subtitle: context.tr('اتكلم مع حد دلوقتي', 'Chat with an agent now'),
                     color: c.primary,
                     onTap: () => _startLiveChat(),
                   ),
@@ -84,7 +96,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                 Expanded(
                   child: _QuickActionCard(
                     icon: Icons.phone_rounded,
-                    title: 'Call Us',
+                    title: context.tr('كلمنا تليفون', 'Call us'),
                     subtitle: '1-800-CULINARE',
                     color: c.secondary,
                     onTap: () => _makeCall(),
@@ -99,7 +111,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                 Expanded(
                   child: _QuickActionCard(
                     icon: Icons.email_rounded,
-                    title: 'Email Support',
+                    title: context.tr('ابعتلنا إيميل', 'Email support'),
                     subtitle: 'support@otlobly.app',
                     color: c.tertiary,
                     onTap: () => _sendEmail(),
@@ -109,8 +121,8 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                 Expanded(
                   child: _QuickActionCard(
                     icon: Icons.help_outline_rounded,
-                    title: 'Help Center',
-                    subtitle: 'Browse FAQs',
+                    title: context.tr('المساعدة', 'Help Center'),
+                    subtitle: context.tr('الأسئلة الشائعة', 'Browse FAQs'),
                     color: c.primary,
                     onTap: () => context.push('/help'),
                   ),
@@ -121,7 +133,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
             const SizedBox(height: 36),
 
             Text(
-              'Submit a Request',
+              context.tr('ابعت طلب', 'Submit a request'),
               style: theme.textTheme.titleLarge?.copyWith(
                 color: c.onBackground,
                 fontWeight: FontWeight.w500,
@@ -139,7 +151,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'What\'s this about?',
+                    context.tr('الموضوع عن إيه؟', "What's this about?"),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: c.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
@@ -152,7 +164,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                     children: _topics.map((topic) {
                       final isSelected = topic == _selectedTopic;
                       return FilterChip(
-                        label: Text(topic),
+                        label: Text(_topicLabel(topic)),
                         selected: isSelected,
                         onSelected: (_) => setState(() => _selectedTopic = topic),
                         backgroundColor: c.surfaceVariant,
@@ -184,7 +196,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Describe your issue',
+                    context.tr('احكيلنا المشكلة', 'Describe your issue'),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: c.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
@@ -195,7 +207,10 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                     controller: _messageController,
                     maxLines: 6,
                     decoration: InputDecoration(
-                      hintText: 'Please provide as much detail as possible...\n\n• Order number (if applicable)\n• What happened\n• When it happened\n• Any screenshots or details',
+                      hintText: context.tr(
+                        'اكتب أكبر قدر من التفاصيل…\n\n• رقم الطلب (لو في)\n• إيه اللي حصل\n• حصل امتى\n• أي صور أو تفاصيل',
+                        'Please give as much detail as possible…\n\n• Order number (if any)\n• What happened\n• When it happened\n• Any screenshots or details',
+                      ),
                       hintStyle: theme.textTheme.bodyMedium?.copyWith(
                         color: c.onSurfaceVariant.withValues(alpha: 0.5),
                       ),
@@ -224,7 +239,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Attachments (optional)',
+                    context.tr('مرفقات (اختياري)', 'Attachments (optional)'),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: c.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
@@ -235,19 +250,19 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                     children: [
                       _AttachmentButton(
                         icon: Icons.photo_library_rounded,
-                        label: 'Gallery',
+                        label: context.tr('الصور', 'Gallery'),
                         onTap: () {},
                       ),
                       const SizedBox(width: 12),
                       _AttachmentButton(
                         icon: Icons.camera_alt_rounded,
-                        label: 'Camera',
+                        label: context.tr('الكاميرا', 'Camera'),
                         onTap: () {},
                       ),
                       const SizedBox(width: 12),
                       _AttachmentButton(
                         icon: Icons.insert_drive_file_rounded,
-                        label: 'Files',
+                        label: context.tr('الملفات', 'Files'),
                         onTap: () {},
                       ),
                     ],
@@ -280,7 +295,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                         ),
                       )
                     : Text(
-                        'Submit Request',
+                        context.tr('ابعت الطلب', 'Submit request'),
                         style: theme.textTheme.labelLarge,
                       ),
               ),
@@ -314,13 +329,13 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Response Time',
+                          context.tr('وقت الرد', 'Response time'),
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: c.onPrimaryContainer,
                           ),
                         ),
                         Text(
-                          'Live chat: < 2 min  \u2022  Email: < 4 hours',
+                          context.tr('الشات: أقل من دقيقتين  \u2022  الإيميل: أقل من 4 ساعات', 'Live chat: < 2 min  \u2022  Email: < 4 hours'),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: c.primary,
                             fontWeight: FontWeight.w500,
@@ -344,7 +359,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
     final c = AppColors.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('Connecting you to a support agent...'),
+        content: Text(context.tr('بنوصلك بحد من الدعم…', 'Connecting you to a support agent…')),
         behavior: SnackBarBehavior.floating,
         backgroundColor: c.primary,
       ),
@@ -355,7 +370,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
     final c = AppColors.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('Opening phone dialer...'),
+        content: Text(context.tr('بنفتح الاتصال…', 'Opening phone dialer…')),
         behavior: SnackBarBehavior.floating,
         backgroundColor: c.primary,
       ),
@@ -366,7 +381,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
     final c = AppColors.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('Opening email client...'),
+        content: Text(context.tr('بنفتح الإيميل…', 'Opening email client…')),
         behavior: SnackBarBehavior.floating,
         backgroundColor: c.primary,
       ),
@@ -378,7 +393,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
       final c = AppColors.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Please describe your issue'),
+          content: Text(context.tr('احكيلنا المشكلة الأول', 'Please describe your issue')),
           behavior: SnackBarBehavior.floating,
           backgroundColor: c.error,
         ),
@@ -422,7 +437,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
             ),
             const SizedBox(height: 24),
             Text(
-              'Request Submitted!',
+              context.tr('طلبك وصل', 'Request submitted'),
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w500,
                     color: c.onBackground,
@@ -430,7 +445,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
             ),
             const SizedBox(height: 12),
             Text(
-              'We\'ve received your request and will get back to you within 4 hours via email. You\'ll receive a confirmation email with your ticket number.',
+              context.tr('استلمنا طلبك وهنرد عليك خلال 4 ساعات على الإيميل، وهيوصلك إيميل تأكيد برقم التذكرة.', "We've received your request and will reply within 4 hours by email. You'll get a confirmation email with your ticket number."),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: c.onSurfaceVariant,
                     height: 1.6,
@@ -453,7 +468,7 @@ class _ContactSupportPageState extends State<ContactSupportPage> {
                     borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-                child: const Text('Done'),
+                child: Text(context.tr('تمام', 'Done')),
               ),
             ),
           ],

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../shared/models/app_models.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class OrderCard extends StatelessWidget {
   final Order order;
@@ -123,7 +124,7 @@ class OrderCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    '+ ${order.items.length - 2} أطباق كمان',
+                    context.tr('+ ${order.items.length - 2} أطباق كمان', '+ ${order.items.length - 2} more dishes'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: c.onSurfaceVariant,
                     ),
@@ -167,15 +168,15 @@ class OrderCard extends StatelessWidget {
   static String _getStatusText(String status) {
     switch (status) {
       case 'placed':
-        return 'مستني المطعم يقبل';
+        return tr('مستني المطعم يقبل', 'Waiting for the restaurant');
       case 'confirmed':
-        return 'بيتحضر';
+        return tr('بيتحضر', 'Being prepared');
       case 'out_for_delivery':
-        return 'في الطريق';
+        return tr('في الطريق', 'On the way');
       case 'completed':
-        return 'وصل';
+        return tr('وصل', 'Delivered');
       case 'cancelled':
-        return 'اتلغى';
+        return tr('اتلغى', 'Cancelled');
       default:
         return status;
     }

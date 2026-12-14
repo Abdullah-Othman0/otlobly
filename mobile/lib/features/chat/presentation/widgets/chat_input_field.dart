@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class ChatInputField extends StatefulWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final VoidCallback onSend;
   final bool isLoading;
-  final String hintText;
+  final String? hintText;
 
   const ChatInputField({
     super.key,
@@ -15,7 +16,7 @@ class ChatInputField extends StatefulWidget {
     required this.focusNode,
     required this.onSend,
     this.isLoading = false,
-    this.hintText = 'اكتب عايز تاكل إيه…',
+    this.hintText,
   });
 
   @override
@@ -82,7 +83,8 @@ class _ChatInputFieldState extends State<ChatInputField> {
                       color: c.onBackground,
                     ),
                     decoration: InputDecoration(
-                      hintText: widget.hintText,
+                      hintText: widget.hintText ??
+                          context.tr('اكتب عايز تاكل إيه…', 'What do you feel like eating?'),
                       hintStyle: theme.textTheme.bodyLarge?.copyWith(
                         color: c.textMuted,
                       ),

@@ -8,6 +8,7 @@ import '../../../../core/constants/supabase_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../cubit/auth_cubit.dart';
 import '../widgets/auth_header.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -66,7 +67,7 @@ class _LoginPageState extends State<LoginPage> {
                   } else if (state.status == AuthStatus.error) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text(state.errorMessage ?? 'معرفناش ندخلك، جرب تاني'),
+                        content: Text(state.errorMessage ?? context.tr('معرفناش ندخلك، جرب تاني', "We couldn't sign you in. Try again.")),
                         behavior: SnackBarBehavior.floating,
                         backgroundColor: c.error,
                       ),
@@ -83,7 +84,7 @@ class _LoginPageState extends State<LoginPage> {
                         .slideY(begin: 0.15, end: 0),
                     const SizedBox(height: 40),
                     Text(
-                      'أهلًا بيك',
+                      context.tr('أهلًا بيك', 'Welcome'),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineLarge?.copyWith(
                         color: c.onBackground,
@@ -92,7 +93,7 @@ class _LoginPageState extends State<LoginPage> {
                     ).animate().fadeIn(duration: 350.ms, delay: 100.ms).slideY(begin: 0.15, end: 0),
                     const SizedBox(height: 8),
                     Text(
-                      'سجل دخول وكمل طلبك',
+                      context.tr('سجل دخول وكمل طلبك', 'Sign in and carry on with your order'),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: c.textMuted,
@@ -110,17 +111,17 @@ class _LoginPageState extends State<LoginPage> {
                             style: theme.textTheme.bodyLarge?.copyWith(
                               color: c.onBackground,
                             ),
-                            decoration: const InputDecoration(
-                              labelText: 'الإيميل',
+                            decoration: InputDecoration(
+                              labelText: context.tr('الإيميل', 'Email'),
                               hintText: 'you@example.com',
                               prefixIcon: Icon(Icons.email_outlined),
                             ),
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
-                                return 'اكتب الإيميل';
+                                return context.tr('اكتب الإيميل', 'Enter your email');
                               }
                               if (!RegExp(r'^[\w-\.+]+@([\w-]+\.)+[\w-]{2,}$').hasMatch(value)) {
-                                return 'الإيميل ده مش مظبوط';
+                                return context.tr('الإيميل ده مش مظبوط', "That email doesn't look right");
                               }
                               return null;
                             },
@@ -134,7 +135,7 @@ class _LoginPageState extends State<LoginPage> {
                               color: c.onBackground,
                             ),
                             decoration: InputDecoration(
-                              labelText: 'الباسورد',
+                              labelText: context.tr('الباسورد', 'Password'),
                               hintText: '••••••••',
                               prefixIcon: const Icon(Icons.lock_outline_rounded),
                               suffixIcon: IconButton(
@@ -146,10 +147,10 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                             validator: (value) {
                               if (value == null || value.isEmpty) {
-                                return 'اكتب الباسورد';
+                                return context.tr('اكتب الباسورد', 'Enter your password');
                               }
                               if (value.length < 6) {
-                                return 'الباسورد لازم 6 حروف على الأقل';
+                                return context.tr('الباسورد لازم 6 حروف على الأقل', 'Password needs at least 6 characters');
                               }
                               return null;
                             },
@@ -163,7 +164,7 @@ class _LoginPageState extends State<LoginPage> {
                       value: _staySignedIn,
                       onChanged: (value) => setState(() => _staySignedIn = value ?? false),
                       title: Text(
-                        'خليني مسجل',
+                        context.tr('خليني مسجل', 'Keep me signed in'),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: c.onSurface,
                         ),
@@ -203,7 +204,7 @@ class _LoginPageState extends State<LoginPage> {
                                     ),
                                   )
                                 : Text(
-                                    'دخول',
+                                    context.tr('دخول', 'Sign in'),
                                     style: theme.textTheme.labelLarge,
                                   ),
                           );
@@ -226,7 +227,7 @@ class _LoginPageState extends State<LoginPage> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          'معندكش حساب؟ ',
+                          context.tr('معندكش حساب؟ ', "Don't have an account? "),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: c.textMuted,
                           ),
@@ -234,7 +235,7 @@ class _LoginPageState extends State<LoginPage> {
                         TextButton(
                           onPressed: () => context.push('/register'),
                           child: Text(
-                            'اعمل حساب',
+                            context.tr('اعمل حساب', 'Sign up'),
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: c.primary,
                               fontWeight: FontWeight.w600,

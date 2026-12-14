@@ -20,6 +20,7 @@ interface SendArgs {
   args?: DecisionArgs;
   silent?: boolean;
   replay?: boolean;
+  lang?: 'ar' | 'en';
 }
 
 interface CandidateResult {
@@ -82,6 +83,7 @@ export class ChatService {
       state,
       args: decision.args,
       tapped: decision.source === 'client',
+      lang: args.lang,
     });
 
     // A silent turn is a card edit: recompute and answer, say nothing.
@@ -92,6 +94,7 @@ export class ChatService {
           action: decision.action,
           view: result.view,
           note: result.note,
+          lang: args.lang,
         });
 
     await this.conversation.saveState(sessionId, result.state);

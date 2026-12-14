@@ -50,6 +50,7 @@ export class ChatController {
       args: dto.args,
       silent: dto.silent ?? false,
       replay: dto.replay ?? false,
+      lang: dto.lang,
     });
   }
 }

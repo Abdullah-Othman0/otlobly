@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../data/chat_models.dart';
 import '../data/chat_repository.dart';
 import '../data/supabase_chat_service.dart' show ChatSessionNotFound;
+import '../../../core/l10n/lang_cubit.dart';
 
 part 'chat_state.dart';
 
@@ -215,13 +216,13 @@ class ChatCubit extends Cubit<ChatState> {
   // Quick replies go through the same agent turn as typed text, but carry the
   // action explicitly: a tap is not something the LLM should have to guess.
   Future<void> acceptFood() =>
-      sendMessage('اعتمد', action: 'ADD_ITEM');
+      sendMessage(tr('اعتمد', 'Sounds good'), action: 'ADD_ITEM');
 
   Future<void> denyFood() =>
-      sendMessage('غيره', action: 'SHOW_NEXT_RECOMMENDATION');
+      sendMessage(tr('غيره', 'Something else'), action: 'SHOW_NEXT_RECOMMENDATION');
 
   Future<void> confirmOrder() =>
-      sendMessage('اطلبه', action: 'CONFIRM_ORDER');
+      sendMessage(tr('اطلبه', 'Place it'), action: 'CONFIRM_ORDER');
 
   // The turn Zo could not finish (e.g. it needed a delivery pin). Re-sent once
   // the customer has saved their delivery details.
@@ -251,7 +252,7 @@ class ChatCubit extends Cubit<ChatState> {
       _quantityDebounce?.cancel();
       _pendingItem = null;
       unawaited(sendMessage(
-        'شيله',
+        tr('شيله', 'Remove it'),
         action: 'REMOVE_ITEM',
         args: {'item': itemName},
       ));

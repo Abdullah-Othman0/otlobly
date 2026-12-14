@@ -240,8 +240,11 @@ export class TelegramService {
               ST_X(o.delivery_location::geometry) as lng,
               r.name as restaurant_name, r.telegram_chat_id,
               (select json_agg(json_build_object(
-                        'name', oi.name, 'qty', oi.qty, 'price', oi.price_at_order))
-               from public.order_items oi where oi.order_id = o.id) as items
+                        'name', coalesce(nullif(mi.name_ar, ''), oi.name),
+                        'qty', oi.qty, 'price', oi.price_at_order))
+               from public.order_items oi
+               left join public.menu_items mi on mi.id = oi.menu_item_id
+               where oi.order_id = o.id) as items
        from public.orders o
        left join public.restaurants r on r.id = o.restaurant_id
        where o.id = $1`,

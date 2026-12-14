@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/auth_repository.dart';
+import '../../../core/l10n/lang_cubit.dart';
 
 part 'auth_state.dart';
 
@@ -73,22 +74,22 @@ class AuthCubit extends Cubit<AuthState> {
   static String _arabicAuthError(String raw) {
     final m = raw.toLowerCase();
     if (m.contains('invalid login credentials')) {
-      return 'الإيميل أو الباسورد غلط.';
+      return tr('الإيميل أو الباسورد غلط.', 'Wrong email or password.');
     }
     if (m.contains('already registered') || m.contains('already been registered')) {
-      return 'الإيميل ده عليه حساب. سجل دخول بدل ما تعمل حساب جديد.';
+      return tr('الإيميل ده عليه حساب. سجل دخول بدل ما تعمل حساب جديد.', 'This email already has an account. Sign in instead.');
     }
     if (m.contains('email not confirmed')) {
-      return 'أكد الإيميل الأول من الرسالة اللي وصلتك.';
+      return tr('أكد الإيميل الأول من الرسالة اللي وصلتك.', 'Confirm your email first from the message we sent you.');
     }
     if (m.contains('password should be')) {
-      return 'الباسورد قصير. خليه 6 حروف على الأقل.';
+      return tr('الباسورد قصير. خليه 6 حروف على الأقل.', 'Password is too short. Use at least 6 characters.');
     }
     if (m.contains('rate limit') || m.contains('too many')) {
-      return 'محاولات كتير ورا بعض. استنى شوية وجرب تاني.';
+      return tr('محاولات كتير ورا بعض. استنى شوية وجرب تاني.', 'Too many attempts. Wait a bit and try again.');
     }
     if (m.contains('network') || m.contains('socket') || m.contains('failed host lookup')) {
-      return 'مفيش نت. اتأكد من الاتصال وجرب تاني.';
+      return tr('مفيش نت. اتأكد من الاتصال وجرب تاني.', 'No internet. Check your connection and try again.');
     }
     return raw;
   }

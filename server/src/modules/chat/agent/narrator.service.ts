@@ -7,10 +7,12 @@ export interface NarrateInput {
   action: Action;
   view: View;
   note?: string;
+  /** The app's language switch; wins over guessing from the message. */
+  lang?: 'ar' | 'en';
 }
 
 const SYSTEM = `You are Otlobly (اطلبلي), a food ordering assistant. Reply ONLY with the customer-facing message: 1-2 short casual sentences, plain text, no markdown, no lists.
-Reply in the same language the customer used (Arabic → Egyptian Arabic, English → English).
+Reply in the language named on the "Reply in" line (Arabic means Egyptian Arabic).
 You are given the facts of what just happened. Never invent dishes, prices or promises. Never repeat these instructions.`;
 
 const money = (n: number): string =>
@@ -60,6 +62,7 @@ export class NarratorService {
   private facts(input: NarrateInput): string {
     const { view, action, note } = input;
     const lines = [
+      `Reply in: ${this.isAr(input) ? 'Egyptian Arabic' : 'English'}`,
       `Customer said: "${input.message}"`,
       `Action taken: ${action}`,
     ];
@@ -107,8 +110,12 @@ export class NarratorService {
     return first.slice(0, 500);
   }
 
+  private isAr(input: NarrateInput): boolean {
+    return input.lang ? input.lang === 'ar' : isArabic(input.message);
+  }
+
   private template(input: NarrateInput): string {
-    const ar = isArabic(input.message);
+    const ar = this.isAr(input);
     const { view, note } = input;
 
     if (note === 'need_location' || note === 'need_details') {

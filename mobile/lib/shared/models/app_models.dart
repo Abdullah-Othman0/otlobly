@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../core/utils/money.dart';
+import '../../core/l10n/lang_cubit.dart';
 
 class Restaurant extends Equatable {
   final String id;
@@ -40,8 +41,8 @@ class Restaurant extends Equatable {
   });
 
   String get formattedRating => rating.toStringAsFixed(1);
-  String get formattedDeliveryTime => '${deliveryTimeMinutes.toInt()} min';
-  String get formattedDeliveryFee => deliveryFee == 0 ? 'Free' : egp(deliveryFee);
+  String get formattedDeliveryTime => tr('${deliveryTimeMinutes.toInt()} دقيقة', '${deliveryTimeMinutes.toInt()} min');
+  String get formattedDeliveryFee => deliveryFee == 0 ? tr('مجاني', 'Free') : egp(deliveryFee);
   String get formattedMinimumOrder => egp(minimumOrder);
 
   @override

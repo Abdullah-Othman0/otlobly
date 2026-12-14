@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class ErrorPage extends StatelessWidget {
   final String message;
@@ -40,7 +41,7 @@ class ErrorPage extends StatelessWidget {
                 const SizedBox(height: 32),
 
                 Text(
-                  'Something Went Wrong',
+                  context.tr('حصلت مشكلة', 'Something went wrong'),
                   style: theme.textTheme.headlineMedium?.copyWith(
                     color: c.onBackground,
                     fontWeight: FontWeight.w500,
@@ -64,7 +65,7 @@ class ErrorPage extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: () => context.go('/chat'),
                   icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                  label: const Text('Go to Chat'),
+                  label: Text(context.tr('ارجع للشات', 'Go to chat')),
                   style: FilledButton.styleFrom(
                     backgroundColor: c.primary,
                     foregroundColor: c.onPrimary,
@@ -83,7 +84,7 @@ class ErrorPage extends StatelessWidget {
                     TextButton(
                       onPressed: () => context.go('/help'),
                       child: Text(
-                        'Help Center',
+                        context.tr('المساعدة', 'Help Center'),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: c.primary,
                           fontWeight: FontWeight.w500,
@@ -94,7 +95,7 @@ class ErrorPage extends StatelessWidget {
                     TextButton(
                       onPressed: () => context.go('/contact-support'),
                       child: Text(
-                        'Contact Support',
+                        context.tr('كلمنا', 'Contact support'),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: c.primary,
                           fontWeight: FontWeight.w500,

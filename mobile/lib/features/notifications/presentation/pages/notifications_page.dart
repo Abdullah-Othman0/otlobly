@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/models/app_models.dart' as models;
 import '../widgets/notification_tile.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
@@ -28,7 +29,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       backgroundColor: c.background,
       appBar: AppBar(
         title: Text(
-          'Notifications',
+          context.tr('الإشعارات', 'Notifications'),
           style: theme.textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w500,
             color: c.onBackground,
@@ -46,7 +47,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
             TextButton(
               onPressed: _markAllAsRead,
               child: Text(
-                'Mark all read',
+                context.tr('علّم الكل كمقروء', 'Mark all read'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: c.primary,
                   fontWeight: FontWeight.w500,
@@ -99,7 +100,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
             ),
             const SizedBox(height: 32),
             Text(
-              'No notifications yet',
+              context.tr('مفيش إشعارات لسه', 'No notifications yet'),
               style: theme.textTheme.headlineMedium?.copyWith(
                 color: c.onBackground,
                 fontWeight: FontWeight.w500,
@@ -107,7 +108,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
             ),
             const SizedBox(height: 12),
             Text(
-              'We\'ll notify you about order updates, special offers, and new restaurants',
+              context.tr('هنبعتلك عن حالة طلبك والعروض والمطاعم الجديدة', "We'll notify you about order updates, offers and new restaurants"),
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: c.onSurfaceVariant,
               ),

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/di/injection.dart';
+import 'core/l10n/lang_cubit.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/cubit/auth_cubit.dart';
@@ -25,6 +26,7 @@ class App extends StatelessWidget {
         BlocProvider(create: (context) => sl<AuthCubit>()),
         BlocProvider(create: (context) => sl<ChatCubit>()),
         BlocProvider(create: (context) => sl<ThemeCubit>()),
+        BlocProvider.value(value: sl<LangCubit>()),
       ],
       // The chat cubit lives as long as the app. Without this, signing out and
       // into another account kept the old account's session id, and every
@@ -35,14 +37,16 @@ class App extends StatelessWidget {
         listener: (context, _) => context.read<ChatCubit>().reset(),
         child: BlocBuilder<ThemeCubit, ThemeState>(
           builder: (context, state) {
+            final lang = context.watch<LangCubit>();
             return MaterialApp.router(
               title: 'Otlobly',
               theme: AppTheme.light,
               darkTheme: AppTheme.dark,
               themeMode: state.mode,
               debugShowCheckedModeBanner: false,
-              // The app talks Egyptian Arabic, so the whole UI runs right-to-left.
-              locale: const Locale('ar', 'EG'),
+              // Arabic (right-to-left) by default; English is a switch in
+              // the side menu and on the profile page.
+              locale: lang.locale,
               supportedLocales: const [Locale('ar', 'EG'), Locale('en')],
               localizationsDelegates: GlobalMaterialLocalizations.delegates,
               routerConfig: appRouter,

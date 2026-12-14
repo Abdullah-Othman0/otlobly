@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key});
@@ -49,20 +51,20 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
     final slides = [
       _SlideData(
-        title: 'قول نفسك في إيه',
-        description: 'اكتب عايز تاكل إيه بكلامك العادي، وإحنا نرشحلك أكلة من مطعم قريب منك.',
+        title: context.tr('قول نفسك في إيه', "Say what you're craving"),
+        description: context.tr('اكتب عايز تاكل إيه بكلامك العادي، وإحنا نرشحلك أكلة من مطعم قريب منك.', 'Write what you want in your own words, and we suggest a dish from a restaurant near you.'),
         icon: Icons.smart_toy_rounded,
         illustrationColor: c.primary,
       ),
       _SlideData(
-        title: 'اطلب من الشات',
-        description: 'لو الاقتراح عجبك اعتمده، ولو لأ قول غيره. الأوردر بيتعمل من غير قوايم طويلة.',
+        title: context.tr('اطلب من الشات', 'Order from the chat'),
+        description: context.tr('لو الاقتراح عجبك اعتمده، ولو لأ قول غيره. الأوردر بيتعمل من غير قوايم طويلة.', 'Like the suggestion? Accept it. If not, ask for another. No long menus to scroll.'),
         icon: Icons.chat_bubble_outline_rounded,
         illustrationColor: c.secondary,
       ),
       _SlideData(
-        title: 'كاش عند الاستلام',
-        description: 'حدد مكانك على الخريطة، وادفع للطيار لما الأكل يوصل.',
+        title: context.tr('كاش عند الاستلام', 'Cash on delivery'),
+        description: context.tr('حدد مكانك على الخريطة، وادفع للطيار لما الأكل يوصل.', 'Pin your location on the map and pay the rider when the food arrives.'),
         icon: Icons.favorite_outline_rounded,
         illustrationColor: c.tertiary,
       ),
@@ -73,19 +75,32 @@ class _OnboardingPageState extends State<OnboardingPage> {
       body: SafeArea(
         child: Column(
           children: [
-            Align(
-              alignment: AlignmentDirectional.topEnd,
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: TextButton(
-                  onPressed: _done,
-                  child: Text(
-                    'تخطي',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: c.onSurfaceVariant,
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  // First screen a new customer sees, so the language
+                  // switch is here too, not only in the side menu.
+                  TextButton(
+                    onPressed: () => context.read<LangCubit>().toggle(),
+                    child: Text(
+                      context.tr('English', 'عربي'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: c.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
+                  TextButton(
+                    onPressed: _done,
+                    child: Text(
+                      context.tr('تخطي', 'Skip'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             Expanded(
@@ -134,7 +149,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     elevation: 0,
                   ),
                   child: Text(
-                    _currentPage == slides.length - 1 ? 'يلا نبدأ' : 'التالي',
+                    _currentPage == slides.length - 1 ? context.tr('يلا نبدأ', "Let's start") : context.tr('التالي', 'Next'),
                     style: theme.textTheme.labelLarge,
                   ),
                 ),

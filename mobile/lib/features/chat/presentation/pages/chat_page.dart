@@ -9,6 +9,7 @@ import '../../data/chat_models.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/chat_input_field.dart';
 import '../widgets/chat_sidebar.dart';
+import '../../../../core/l10n/lang_cubit.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key});
@@ -73,7 +74,7 @@ class _ChatPageState extends State<ChatPage> {
           buildWhen: (previous, current) => previous.activeSession != current.activeSession,
           builder: (context, state) {
             return Text(
-              state.activeSession?.title ?? 'محادثة جديدة',
+              state.activeSession?.title ?? context.tr('محادثة جديدة', 'New chat'),
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w500,
                 color: c.onBackground,
@@ -86,7 +87,7 @@ class _ChatPageState extends State<ChatPage> {
           IconButton(
             onPressed: () => context.read<ChatCubit>().startNewChat(),
             icon: Icon(Icons.edit_square, color: c.textMuted, size: 20),
-            tooltip: 'محادثة جديدة',
+            tooltip: context.tr('محادثة جديدة', 'New chat'),
           ),
           const SizedBox(width: 8),
         ],
@@ -193,14 +194,11 @@ class _EmptyState extends StatelessWidget {
 
   const _EmptyState({required this.onSuggestion});
 
-  static const List<String> _suggestions = [
-    'عايز حاجة حراقة',
-    'عايز كشري',
-    'برجر بأقل من 200'
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final suggestions = context.isArabic
+        ? const ['عايز حاجة حراقة', 'عايز كشري', 'برجر بأقل من 200']
+        : const ['Something spicy', 'Koshary', 'A burger under 200'];
     final theme = Theme.of(context);
     final c = AppColors.of(context);
 
@@ -213,7 +211,7 @@ class _EmptyState extends StatelessWidget {
             const BrandMark(size: 56),
             const SizedBox(height: 24),
             Text(
-              'نفسك في إيه؟',
+              context.tr('نفسك في إيه؟', 'What are you craving?'),
               style: theme.textTheme.headlineLarge?.copyWith(
                 color: c.onBackground,
                 letterSpacing: -0.02,
@@ -222,7 +220,7 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'قول عايز إيه، نرشحلك، ولو عجبك نطلبهولك.',
+              context.tr('قول عايز إيه، نرشحلك، ولو عجبك نطلبهولك.', "Tell me what you want, I'll suggest something, and order it if you like it."),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: c.textMuted,
               ),
@@ -233,7 +231,7 @@ class _EmptyState extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               alignment: WrapAlignment.center,
-              children: _suggestions.map((suggestion) {
+              children: suggestions.map((suggestion) {
                 return InkWell(
                   onTap: () => onSuggestion(suggestion),
                   borderRadius: BorderRadius.circular(9999),
