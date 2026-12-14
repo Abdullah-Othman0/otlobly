@@ -114,6 +114,8 @@ class ChatRepository {
 
   Future<List<ChatSession>> getSessions() => _service.getSessions();
 
+  Future<String?> pendingOrderSessionId() => _service.pendingOrderSessionId();
+
   Future<List<ChatMessage>> getSessionMessages(String sessionId) =>
       _service.getSessionMessages(sessionId);
 

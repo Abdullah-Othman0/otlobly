@@ -9,6 +9,8 @@ class FakeChatRepository extends ChatRepository {
   FakeChatRepository() : super(const SupabaseChatService(null));
 
   List<ChatSession> sessions = [];
+  String? pendingSession;
+  bool pendingFails = false;
   final Set<String> missingSessions = {};
   final List<String?> askedWith = [];
   int created = 0;
@@ -18,6 +20,12 @@ class FakeChatRepository extends ChatRepository {
 
   @override
   Future<List<ChatSession>> getSessions() async => sessions;
+
+  @override
+  Future<String?> pendingOrderSessionId() async {
+    if (pendingFails) throw Exception('network');
+    return pendingSession;
+  }
 
   @override
   Future<List<ChatMessage>> getSessionMessages(String sessionId) async =>
@@ -51,7 +59,10 @@ const _old = ChatSession(id: 'old-account-session', title: 'old', messages: []);
 
 void main() {
   test('reset forgets the previous account\'s session', () async {
-    final repo = FakeChatRepository()..sessions = [_old];
+    final repo =
+        FakeChatRepository()
+          ..sessions = [_old]
+          ..pendingSession = _old.id;
     final cubit = ChatCubit(repo);
     await cubit.loadChat();
     expect(cubit.state.activeSession?.id, _old.id);
@@ -65,11 +76,15 @@ void main() {
   test(
     'loadChat for an account with no sessions drops the old active session',
     () async {
-      final repo = FakeChatRepository()..sessions = [_old];
+      final repo =
+          FakeChatRepository()
+            ..sessions = [_old]
+            ..pendingSession = _old.id;
       final cubit = ChatCubit(repo);
       await cubit.loadChat();
 
-      repo.sessions = []; // a new account signed in
+      repo.sessions = [];
+      repo.pendingSession = null; // a new account signed in
       await cubit.loadChat();
       expect(cubit.state.activeSession, isNull);
 
@@ -85,6 +100,7 @@ void main() {
       final repo =
           FakeChatRepository()
             ..sessions = [_old]
+            ..pendingSession = _old.id
             ..missingSessions.add(_old.id);
       final cubit = ChatCubit(repo);
       await cubit.loadChat();
@@ -102,6 +118,7 @@ void main() {
     final repo =
         FakeChatRepository()
           ..sessions = [_old]
+          ..pendingSession = _old.id
           ..missingSessions.addAll([_old.id, 'new-1']);
     final cubit = ChatCubit(repo);
     await cubit.loadChat();
@@ -112,5 +129,49 @@ void main() {
     expect(cubit.state.errorMessage, isNotNull);
     expect(cubit.state.isLoading, isFalse);
     await cubit.close();
+  });
+
+  group('opening the app', () {
+    const other = ChatSession(id: 'other', title: 'other', messages: []);
+
+    test('starts a fresh chat when no order is on its way', () async {
+      final repo = FakeChatRepository()..sessions = [_old, other];
+      final cubit = ChatCubit(repo);
+      await cubit.loadChat();
+
+      expect(cubit.state.activeSession, isNull);
+      expect(cubit.state.messages, isEmpty);
+      expect(cubit.state.sessions.map((s) => s.id), [_old.id, other.id]);
+
+      await cubit.sendMessage('عايز كشري');
+      expect(repo.askedWith.single, 'new-1');
+      await cubit.close();
+    });
+
+    test('opens the chat of an order that is on its way', () async {
+      final repo =
+          FakeChatRepository()
+            ..sessions = [_old, other]
+            ..pendingSession = other.id;
+      final cubit = ChatCubit(repo);
+      await cubit.loadChat();
+
+      expect(cubit.state.activeSession?.id, other.id);
+      expect(cubit.state.sessions.map((s) => s.id), [_old.id]);
+      await cubit.close();
+    });
+
+    test('starts fresh when the order lookup fails', () async {
+      final repo =
+          FakeChatRepository()
+            ..sessions = [_old]
+            ..pendingFails = true;
+      final cubit = ChatCubit(repo);
+      await cubit.loadChat();
+
+      expect(cubit.state.activeSession, isNull);
+      expect(cubit.state.errorMessage, isNull);
+      await cubit.close();
+    });
   });
 }

@@ -78,6 +78,9 @@ class ChatCubit extends Cubit<ChatState> {
   static String _titleFrom(String text) =>
       text.length <= 42 ? text : '${text.substring(0, 42)}…';
 
+  /// Opening the app starts a fresh chat. The one exception is an order that
+  /// is placed and still on its way: then its chat opens, so the customer
+  /// lands on the order they're waiting for. Older chats stay in the sidebar.
   Future<void> loadChat() async {
     // Unawaited: wakes the server while history loads and the user types.
     unawaited(_chatRepository.warmup());
@@ -86,22 +89,36 @@ class ChatCubit extends Cubit<ChatState> {
     emit(const ChatState(isLoading: true));
     try {
       final sessions = await _chatRepository.getSessions();
-      if (sessions.isNotEmpty) {
-        final messages = await _chatRepository.getSessionMessages(sessions.first.id);
+      final pendingId = await _pendingOrderSessionId();
+      final pending = sessions.where((s) => s.id == pendingId);
+      if (pending.isNotEmpty) {
+        final session = pending.first;
+        final messages = await _chatRepository.getSessionMessages(session.id);
         emit(
           state.copyWith(
             messages: messages,
-            sessions: sessions.sublist(1),
-            activeSession: sessions.first,
+            sessions: sessions.where((s) => s.id != session.id).toList(),
+            activeSession: session,
             isLoading: false,
           ),
         );
       } else {
-        final messages = await _chatRepository.getChatHistory();
-        emit(state.copyWith(messages: messages, isLoading: false));
+        // No active session: the first message creates a new one, so the
+        // server starts from a clean conversation too.
+        emit(state.copyWith(sessions: sessions, isLoading: false));
       }
     } catch (e) {
       emit(state.copyWith(errorMessage: e.toString(), isLoading: false));
+    }
+  }
+
+  // A failed lookup must not keep the chat from opening; a fresh chat is the
+  // safe default.
+  Future<String?> _pendingOrderSessionId() async {
+    try {
+      return await _chatRepository.pendingOrderSessionId();
+    } catch (_) {
+      return null;
     }
   }
 

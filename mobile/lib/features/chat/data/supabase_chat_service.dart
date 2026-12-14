@@ -243,6 +243,42 @@ class SupabaseChatService {
         .toList();
   }
 
+  /// The chat where the customer's newest order that is still on its way was
+  /// placed, or null. Orders older than [pendingFor] don't count: an order
+  /// nobody moved past "placed" for half a day isn't one they're waiting on.
+  Future<String?> pendingOrderSessionId({
+    Duration pendingFor = const Duration(hours: 12),
+  }) async {
+    if (!_isLive) return null;
+    final c = client;
+    if (c == null) return null;
+
+    final userId = c.auth.currentUser?.id;
+    if (userId == null) return null;
+
+    final since = DateTime.now().toUtc().subtract(pendingFor).toIso8601String();
+    final orders = await c
+        .from('orders')
+        .select('id')
+        .eq('user_id', userId)
+        .inFilter('status', ['placed', 'confirmed', 'out_for_delivery'])
+        .gte('created_at', since)
+        .order('created_at', ascending: false)
+        .limit(1);
+    if ((orders as List).isEmpty) return null;
+
+    final rows = await c
+        .from('chat_messages')
+        .select('session_id')
+        .eq('user_id', userId)
+        .eq('type', 'order_confirmation')
+        .eq('payload->order->>order_id', orders.first['id'].toString())
+        .not('session_id', 'is', null)
+        .limit(1);
+    if ((rows as List).isEmpty) return null;
+    return rows.first['session_id']?.toString();
+  }
+
   Future<List<ChatMessage>> getSessionMessages(String sessionId) async {
     if (!_isLive) return const [];
     final c = client;
