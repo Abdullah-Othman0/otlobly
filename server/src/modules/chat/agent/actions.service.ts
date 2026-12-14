@@ -144,7 +144,7 @@ export class ActionsService {
     const filters = { avoid, maxPrice };
 
     const limit = this.num('chat.candidateLimit', 10);
-    const terms = [...mood.food, ...mood.include].slice(0, 8);
+    const terms = [...mood.cuisine, ...mood.food, ...mood.include].slice(0, 30);
     // Four tries, each one looser: what they asked for minus what they have
     // already seen → same words, repeats allowed → anything not seen → anything.
     // Refusals and budget hold on every try: a dish they said no to is worse
@@ -152,20 +152,40 @@ export class ActionsService {
     const matched =
       (await this.pick(ctx, limit, terms, ctx.state.shown, filters)) ??
       (await this.pick(ctx, limit, terms, [], filters));
-    const candidates =
-      matched ??
-      (await this.pick(ctx, limit, [], ctx.state.shown, filters)) ??
-      (await this.pick(ctx, limit, [], [], filters)) ??
-      [];
-    // They named a food or a mood and nothing nearby has it: the card is a
-    // stand-in, and the reply must say so instead of passing it off.
-    const noMatch = terms.length > 0 && !matched;
     const remembered = {
       mood_asked: true,
       awaiting_mood: false,
       avoid,
       max_price: maxPrice,
     };
+    // They named a dish or a cuisine and nothing nearby has it: say so and
+    // ask, instead of offering mac & cheese to someone who asked for Syrian.
+    if (
+      !matched &&
+      !mood.anything &&
+      (mood.food.length || mood.cuisine.length)
+    ) {
+      return {
+        state: {
+          ...ctx.state,
+          ...remembered,
+          phase: 'IDLE',
+          query: ctx.args.query ?? ctx.state.query,
+          candidates: [],
+          cursor: 0,
+        },
+        view: textView,
+        note: 'not_found',
+      };
+    }
+    const candidates =
+      matched ??
+      (await this.pick(ctx, limit, [], ctx.state.shown, filters)) ??
+      (await this.pick(ctx, limit, [], [], filters)) ??
+      [];
+    // Only a mood was asked for ("حاجة خفيفة") and nothing is tagged with it:
+    // the card is a stand-in, and the reply must say so.
+    const noMatch = terms.length > 0 && !matched;
     if (!candidates.length) {
       return {
         state: {

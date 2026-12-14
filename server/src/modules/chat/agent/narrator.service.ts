@@ -36,6 +36,8 @@ const NOTE_FACTS: Record<string, string> = {
     'The order is below the restaurant minimum. Tell them the minimum and suggest adding something.',
   ask_mood:
     'Before suggesting anything, ask ONE short question about their mood: light or heavy, savory or sweet, and a budget or whether it is for a group if it fits. Do not name or suggest any dish yet.',
+  not_found:
+    "Nothing near them has the food or cuisine they asked for. Say that plainly in one line, naming what they asked for, and ask what else they'd like: another kind of food or a dish name. Do not suggest or name any dish.",
   no_match:
     'Nothing near them matches what they asked for. Say that plainly first, then offer the dish shown as an alternative. Never present it as what they asked for.',
 };
@@ -162,6 +164,11 @@ export class NarratorService {
       return ar
         ? 'خلصت الاقتراحات على الطلب ده. قوللي نوع تاني أو ميزانية وأدور من أول وجديد.'
         : "That's everything I have for this one. Give me another cuisine or a budget and I'll start a fresh search.";
+    }
+    if (note === 'not_found') {
+      return ar
+        ? 'مش لاقي اللي طلبته في المطاعم اللي بتوصلك دلوقتي. تحب نوع أكل تاني ولا اسم طبق معين؟'
+        : 'None of the places that deliver to you have that right now. Want another kind of food, or a specific dish?';
     }
     if (note === 'no_match' && view.food) {
       return ar

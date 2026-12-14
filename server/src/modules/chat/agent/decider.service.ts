@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { LlmService } from '../llm.service';
-import { readMood } from './mood';
+import { namesCuisine, readMood } from './mood';
 import { ACTIONS, Action, ConversationState, currentCandidate } from './state';
 
 export interface Preference {
@@ -110,6 +110,16 @@ export class DeciderService {
   constructor(private readonly llm: LlmService) {}
 
   async decide(input: DecideInput): Promise<Decision> {
+    // "اكل سوري" is a search, whatever the model makes of it; the free models
+    // have read a bare "سوري" as "sorry".
+    if (!input.state.cart.length && namesCuisine(input.message)) {
+      return {
+        action: 'SEARCH_FOOD',
+        args: { query: input.message.trim() },
+        preferences: this.rulePreferences(input.message),
+        source: 'rules',
+      };
+    }
     if (this.llm.enabled) {
       const parsed = await this.llm.json(SYSTEM, this.userPrompt(input));
       const decision = parsed ? this.readDecision(parsed) : null;
