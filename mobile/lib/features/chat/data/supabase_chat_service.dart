@@ -10,6 +10,24 @@ import '../../../core/constants/supabase_config.dart';
 import '../../../shared/models/app_models.dart' as app;
 import 'chat_models.dart';
 
+/// The server has no chat session with this id for the signed-in user, e.g.
+/// it belonged to the account that was signed in before.
+class ChatSessionNotFound implements Exception {
+  const ChatSessionNotFound();
+
+  @override
+  String toString() => 'المحادثة دي مش موجودة. ابدأ محادثة جديدة.';
+}
+
+bool _isSessionNotFound(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    return decoded is Map && decoded['message'] == 'session not found';
+  } catch (_) {
+    return false;
+  }
+}
+
 class SupabaseChatService {
   final SupabaseClient? client;
   final Uuid uuid;
@@ -96,6 +114,9 @@ class SupabaseChatService {
 
     if (res.statusCode == 401) {
       throw Exception('الجلسة خلصت. سجل دخول تاني.');
+    }
+    if (res.statusCode == 404 && _isSessionNotFound(res.body)) {
+      throw const ChatSessionNotFound();
     }
     // Any 2xx: NestJS answers POST with 201 by default, not 200.
     if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -220,6 +241,42 @@ class SupabaseChatService {
           ),
         )
         .toList();
+  }
+
+  /// The chat where the customer's newest order that is still on its way was
+  /// placed, or null. Orders older than [pendingFor] don't count: an order
+  /// nobody moved past "placed" for half a day isn't one they're waiting on.
+  Future<String?> pendingOrderSessionId({
+    Duration pendingFor = const Duration(hours: 12),
+  }) async {
+    if (!_isLive) return null;
+    final c = client;
+    if (c == null) return null;
+
+    final userId = c.auth.currentUser?.id;
+    if (userId == null) return null;
+
+    final since = DateTime.now().toUtc().subtract(pendingFor).toIso8601String();
+    final orders = await c
+        .from('orders')
+        .select('id')
+        .eq('user_id', userId)
+        .inFilter('status', ['placed', 'confirmed', 'out_for_delivery'])
+        .gte('created_at', since)
+        .order('created_at', ascending: false)
+        .limit(1);
+    if ((orders as List).isEmpty) return null;
+
+    final rows = await c
+        .from('chat_messages')
+        .select('session_id')
+        .eq('user_id', userId)
+        .eq('type', 'order_confirmation')
+        .eq('payload->order->>order_id', orders.first['id'].toString())
+        .not('session_id', 'is', null)
+        .limit(1);
+    if ((rows as List).isEmpty) return null;
+    return rows.first['session_id']?.toString();
   }
 
   Future<List<ChatMessage>> getSessionMessages(String sessionId) async {

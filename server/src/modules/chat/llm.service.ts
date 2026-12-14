@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config';
 
 const OPENROUTER_FREE = 'openrouter/free';
 const COOL_DOWN_MS = 60_000;
+// Reasoning models spend max_tokens on thinking before they write, and come
+// back empty when it runs out. Free models behind openrouter/free often
+// reason, so OpenRouter calls get this much room on top and low effort.
+const REASONING_ROOM = 600;
 
 // Transport only. Prompts belong to the services that own the decision
 // (DeciderService) or the wording (NarratorService).
@@ -85,6 +89,7 @@ export class LlmService {
     const base =
       this.config.get<string>('llm.baseUrl') ?? 'https://openrouter.ai/api/v1';
     const models = this.models(base);
+    const openRouter = base.includes('openrouter.ai');
     // A model that just said 429 is skipped for a minute, so every turn does
     // not pay for a refusal before reaching the one that works.
     const now = Date.now();
@@ -106,7 +111,10 @@ export class LlmService {
           body: JSON.stringify({
             model,
             temperature,
-            max_tokens: maxTokens,
+            max_tokens: openRouter ? maxTokens + REASONING_ROOM : maxTokens,
+            ...(openRouter
+              ? { reasoning: { effort: 'low', exclude: true } }
+              : {}),
             messages: [
               { role: 'system', content: system },
               { role: 'user', content: user },
@@ -132,10 +140,17 @@ export class LlmService {
           throw new Error(`${res.status} ${body}`);
         }
         const data = (await res.json()) as {
-          choices?: { message?: { content?: string } }[];
+          choices?: {
+            message?: { content?: string };
+            finish_reason?: string;
+          }[];
         };
         const content = String(data.choices?.[0]?.message?.content ?? '');
-        if (content) return content;
+        if (content.trim()) return content;
+        // An empty answer used to fall back to the rules without a trace.
+        this.logger.warn(
+          `llm ${model} empty reply (${data.choices?.[0]?.finish_reason ?? 'no finish_reason'})${last ? '' : ', trying next'}`,
+        );
         if (!last) continue;
         return null;
       } catch (e) {

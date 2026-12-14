@@ -26,21 +26,29 @@ class App extends StatelessWidget {
         BlocProvider(create: (context) => sl<ChatCubit>()),
         BlocProvider(create: (context) => sl<ThemeCubit>()),
       ],
-      child: BlocBuilder<ThemeCubit, ThemeState>(
-        builder: (context, state) {
-          return MaterialApp.router(
-            title: 'Otlobly',
-            theme: AppTheme.light,
-            darkTheme: AppTheme.dark,
-            themeMode: state.mode,
-            debugShowCheckedModeBanner: false,
-            // The app talks Egyptian Arabic, so the whole UI runs right-to-left.
-            locale: const Locale('ar', 'EG'),
-            supportedLocales: const [Locale('ar', 'EG'), Locale('en')],
-            localizationsDelegates: GlobalMaterialLocalizations.delegates,
-            routerConfig: appRouter,
-          );
-        },
+      // The chat cubit lives as long as the app. Without this, signing out and
+      // into another account kept the old account's session id, and every
+      // message to it came back 404.
+      child: BlocListener<AuthCubit, AuthState>(
+        listenWhen: (prev, next) =>
+            prev.status != next.status && next.status == AuthStatus.unauthenticated,
+        listener: (context, _) => context.read<ChatCubit>().reset(),
+        child: BlocBuilder<ThemeCubit, ThemeState>(
+          builder: (context, state) {
+            return MaterialApp.router(
+              title: 'Otlobly',
+              theme: AppTheme.light,
+              darkTheme: AppTheme.dark,
+              themeMode: state.mode,
+              debugShowCheckedModeBanner: false,
+              // The app talks Egyptian Arabic, so the whole UI runs right-to-left.
+              locale: const Locale('ar', 'EG'),
+              supportedLocales: const [Locale('ar', 'EG'), Locale('en')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              routerConfig: appRouter,
+            );
+          },
+        ),
       ),
     );
   }

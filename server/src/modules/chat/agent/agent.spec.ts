@@ -439,6 +439,19 @@ describe('delivery rules', () => {
     expect(result.view.food).toBeNull();
   });
 
+  it('"next" on old dishes says every kitchen is closed', async () => {
+    const result = await make(fakeDelivery({ coverage: 'all_closed' })).execute(
+      'SHOW_NEXT_RECOMMENDATION',
+      {
+        userId: 'u1',
+        state: viewing(),
+        args: {},
+      },
+    );
+    expect(result.note).toBe('all_closed');
+    expect(result.view.food).toBeNull();
+  });
+
   it('will not add a dish from a kitchen that cannot reach the pin', async () => {
     const result = await make(
       fakeDelivery({ quote: { in_range: false } }),

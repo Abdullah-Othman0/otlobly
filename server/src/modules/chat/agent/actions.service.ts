@@ -125,18 +125,8 @@ export class ActionsService {
    */
   private async search(ctx: ActionContext, ask = true): Promise<ActionResult> {
     // "No results" must never hide "we can't deliver to you".
-    const coverage = await this.delivery.coverage(ctx.userId);
-    if (coverage === 'missing') {
-      return {
-        state: ctx.state,
-        view: textView,
-        note: 'need_location',
-        prompt: 'delivery_details',
-      };
-    }
-    if (coverage !== 'ok') {
-      return { state: ctx.state, view: textView, note: coverage };
-    }
+    const stop = await this.coverageStop(ctx);
+    if (stop) return stop;
 
     const mood = readMood(ctx.args.query, ctx.state.awaiting_mood);
     if (ask && !ctx.state.mood_asked && !mood.food.length && !mood.signal) {
@@ -237,8 +227,29 @@ export class ActionsService {
     return found.length ? found : null;
   }
 
+  /** Why nothing can be shown right now, or null when a kitchen can deliver. */
+  private async coverageStop(ctx: ActionContext): Promise<ActionResult | null> {
+    const coverage = await this.delivery.coverage(ctx.userId);
+    if (coverage === 'missing') {
+      return {
+        state: ctx.state,
+        view: textView,
+        note: 'need_location',
+        prompt: 'delivery_details',
+      };
+    }
+    if (coverage !== 'ok') {
+      return { state: ctx.state, view: textView, note: coverage };
+    }
+    return null;
+  }
+
   private async next(ctx: ActionContext): Promise<ActionResult> {
     if (!ctx.state.candidates.length) return this.search(ctx, false);
+    // Candidates can be hours old: "غيره" the next morning must not offer a
+    // dish from a kitchen that has closed since.
+    const stop = await this.coverageStop(ctx);
+    if (stop) return stop;
 
     const leaving = currentCandidate(ctx.state);
     if (leaving) {
