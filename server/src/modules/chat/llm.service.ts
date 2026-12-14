@@ -2,7 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 const OPENROUTER_FREE = 'openrouter/free';
-const COOL_DOWN_MS = 60_000;
+// A free model that says 429 usually stays limited for a while; skipping it
+// saves a wasted call and a second of waiting on every message.
+const COOL_DOWN_MS = 10 * 60_000;
 // Reasoning models spend max_tokens on thinking before they write, and come
 // back empty when it runs out. Free models behind openrouter/free often
 // reason, and Groq's gpt-oss models always do, so both get this much room on

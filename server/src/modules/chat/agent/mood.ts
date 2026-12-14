@@ -10,6 +10,8 @@ export interface Mood {
   food: string[];
   /** Catalog words their mood maps to (light → light, healthy, salad…). */
   include: string[];
+  /** Dishes of a cuisine they named ("سوري" → shawarma, manakish…). */
+  cuisine: string[];
   /** Words no suggested dish may match ("مش عايز سوشي", savory → no desserts). */
   avoid: string[];
   /** Upper price per dish, from a number or "رخيص". */
@@ -108,6 +110,15 @@ export const STOP_WORDS = new Set([
   'ماشي',
   'جميل',
   'جنيه',
+  'يبأف',
+  'يباف',
+  'ياعم',
+  'يعم',
+  'يسطا',
+  'ياسطا',
+  'يابني',
+  'ايه',
+  'إيه',
   'egp',
   'pounds',
 ]);
@@ -134,6 +145,131 @@ const CHEAP =
   /رخيص|رخيصة|رخيصه|على قد|ع قد|اقتصادي|مفلس|cheap|budget|affordable/i;
 const ANYTHING =
   /اي حاجة|أي حاجة|اي حاجه|أي حاجه|اقترح|انت اختار|إنت اختار|اختارلي|على ذوقك|مش فارقة|مش فارقه|anything|whatever|you pick|surprise me|up to you/i;
+
+// A cuisine is not a word on any dish ("سوري" is on nothing), so each one maps
+// to the dishes and restaurants that stand for it in the catalog.
+const CUISINES: Array<[RegExp, string[]]> = [
+  [
+    /سوري|سورى|سوريا|سورية|سوريه|شامي|شامى|شوام|لبناني|لبنانى|لبنان|حلبي|syrian|syria|levant|lebanese|shami/i,
+    [
+      'shawarma',
+      'manakish',
+      'kibbeh',
+      'fatteh',
+      'muhammara',
+      'musakhan',
+      'mansaf',
+      'taouk',
+      'fattoush',
+      'tabbouleh',
+      'mezze',
+      'halawet',
+      'syrian',
+      'شاورما',
+      'مناقيش',
+    ],
+  ],
+  [
+    /مصري|مصرى|بلدي|بلدى|egyptian/i,
+    [
+      'koshary',
+      'koshari',
+      'foul',
+      "ta'meya",
+      'hawawshi',
+      'feteer',
+      'molokhia',
+      'macarona',
+      'كشري',
+      'فول',
+      'طعمية',
+      'حواوشي',
+      'فطير',
+    ],
+  ],
+  [
+    /ايطالي|إيطالي|ايطالى|إيطالى|طلياني|italian/i,
+    [
+      'pizza',
+      'pasta',
+      'lasagna',
+      'risotto',
+      'penne',
+      'fettuccine',
+      'parmigiana',
+      'tiramisu',
+      'بيتزا',
+      'باستا',
+    ],
+  ],
+  [
+    /ياباني|يابانى|صيني|صينى|كوري|كورى|اسيوي|آسيوي|japanese|chinese|korean|asian/i,
+    [
+      'sushi',
+      'teriyaki',
+      'tempura',
+      'miso',
+      'edamame',
+      'california',
+      'sichuan',
+      'korean',
+      'سوشي',
+    ],
+  ],
+  [
+    /هندي|هندى|indian/i,
+    [
+      'masala',
+      'biryani',
+      'curry',
+      'naan',
+      'tikka',
+      'makhani',
+      'rogan',
+      'lassi',
+      'butter chicken',
+    ],
+  ],
+  [
+    /سي فود|سيفود|بحري|بحرى|اسماك|أسماك|seafood/i,
+    [
+      'seafood',
+      'fish',
+      'shrimp',
+      'calamari',
+      'sea bass',
+      'bolti',
+      'sayadeya',
+      'سمك',
+      'جمبري',
+    ],
+  ],
+  [
+    /امريكاني|أمريكاني|امريكانى|امريكي|أمريكي|فاست فود|american|fast ?food/i,
+    ['burger', 'fried chicken', 'wings', 'zinger', 'strips', 'fries', 'برجر'],
+  ],
+  [
+    /مشويات|مشوي|مشوى|grill|bbq|barbecue/i,
+    [
+      'grill',
+      'kebab',
+      'kofta',
+      'tawook',
+      'lamb chops',
+      'مشويات',
+      'كباب',
+      'كفتة',
+    ],
+  ],
+];
+const CUISINE_WORD = new RegExp(CUISINES.map(([r]) => r.source).join('|'), 'i');
+
+/** Catalog words for every cuisine named in the text. */
+const cuisineTerms = (text: string): string[] =>
+  CUISINES.filter(([r]) => r.test(text)).flatMap(([, terms]) => terms);
+
+/** True when the message names a cuisine ("اكل سوري", "italian"). */
+export const namesCuisine = (text: string): boolean => CUISINE_WORD.test(text);
 
 const MOOD_WORD = new RegExp(
   [LIGHT, HEAVY, SAVORY, SPICY, GROUP, ALONE, CHEAP]
@@ -188,7 +324,12 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
     else if (LIGHT.test(phrase)) include.push(...INCLUDE.heavy);
     if (SWEET.test(phrase) || /حلو/.test(phrase)) avoid.push(...NOT_SWEET);
     if (SPICY.test(phrase)) avoid.push(...INCLUDE.spicy);
-    avoid.push(...tokens(phrase).filter((w) => !MOOD_WORD.test(w)));
+    avoid.push(...cuisineTerms(phrase));
+    avoid.push(
+      ...tokens(phrase).filter(
+        (w) => !MOOD_WORD.test(w) && !CUISINE_WORD.test(w),
+      ),
+    );
   }
 
   if (LIGHT.test(rest)) include.push(...INCLUDE.light);
@@ -208,17 +349,22 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
         ? CHEAP_PRICE
         : null;
 
-  const food = tokens(rest).filter((w) => !MOOD_WORD.test(w));
+  const cuisine = unique(cuisineTerms(rest));
+  const food = tokens(rest).filter(
+    (w) => !MOOD_WORD.test(w) && !CUISINE_WORD.test(w) && !ANYTHING.test(w),
+  );
   const anything = ANYTHING.test(raw);
   const finalAvoid = unique(avoid).filter((w) => !include.includes(w));
   return {
     food: unique(food).slice(0, 6),
     include: unique(include),
+    cuisine,
     avoid: finalAvoid,
     maxPrice,
     anything,
     signal:
       include.length > 0 ||
+      cuisine.length > 0 ||
       finalAvoid.length > 0 ||
       maxPrice !== null ||
       anything ||

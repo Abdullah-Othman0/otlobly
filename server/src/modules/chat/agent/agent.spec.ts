@@ -340,15 +340,25 @@ describe('search stops repeating itself', () => {
     expect(next.state.shown).toEqual(['a', 'b']);
   });
 
-  it('loosens the filter instead of coming back empty', async () => {
+  it('says so instead of a stand-in when a named food is not there', async () => {
     const result = await actions.execute('SEARCH_FOOD', {
       userId: 'u1',
       state: { ...initialState(), shown: ['a', 'b'] },
       args: { query: 'sushi' },
     });
+    expect(result.view.food).toBeNull();
+    expect(result.note).toBe('not_found');
+    expect(result.state.candidates).toEqual([]);
+  });
+
+  it('loosens the filter when only a mood found nothing', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: initialState(),
+      args: { query: 'حاجة خفيفة' },
+    });
     expect(calls.length).toBeGreaterThan(1);
     expect(result.view.food).not.toBeNull();
-    // The stand-in dish is flagged so the reply says sushi wasn't found.
     expect(result.note).toBe('no_match');
   });
 
