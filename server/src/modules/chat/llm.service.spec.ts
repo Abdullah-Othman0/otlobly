@@ -15,12 +15,15 @@ describe('LlmService fallback', () => {
   const realFetch = global.fetch;
   let tried: string[] = [];
   let bodies: Record<string, unknown>[] = [];
+  let urls: string[] = [];
 
   const make = (llm: Record<string, unknown>, statuses: number[]) => {
     tried = [];
     bodies = [];
+    urls = [];
     let i = 0;
-    global.fetch = (_url: string, init: { body: string }) => {
+    global.fetch = (url: string, init: { body: string }) => {
+      urls.push(url);
       const body = JSON.parse(init.body) as { model: string };
       tried.push(body.model);
       bodies.push(body);
@@ -100,5 +103,71 @@ describe('LlmService fallback', () => {
     await llm.text('s', 'u', { maxTokens: 100 });
     expect(bodies[0].max_tokens).toBe(100);
     expect(bodies[0].reasoning).toBeUndefined();
+  });
+
+  describe('Groq as second provider', () => {
+    const groq = {
+      apiKey: 'g',
+      baseUrl: 'https://api.groq.com/openai/v1',
+      models: 'openai/gpt-oss-120b,openai/gpt-oss-20b',
+    };
+
+    it('takes over when OpenRouter is out of free calls', async () => {
+      const llm = make({ groq }, [429, 429, 200]);
+      expect(await llm.text('s', 'u')).toBe('answer');
+      expect(tried).toEqual([
+        'a:free',
+        'openrouter/free',
+        'openai/gpt-oss-120b',
+      ]);
+      expect(urls[2]).toBe('https://api.groq.com/openai/v1/chat/completions');
+    });
+
+    it('tries its second model when the first is busy', async () => {
+      const llm = make({ groq, fallbackModels: 'none' }, [429, 429, 200]);
+      expect(await llm.text('s', 'u')).toBe('answer');
+      expect(tried).toEqual([
+        'a:free',
+        'openai/gpt-oss-120b',
+        'openai/gpt-oss-20b',
+      ]);
+    });
+
+    it('takes over after a bad OpenRouter key or an empty answer', async () => {
+      let llm = make({ groq, fallbackModels: 'none' }, [401, 200]);
+      expect(await llm.text('s', 'u')).toBe('answer');
+      llm = make({ groq, fallbackModels: 'none' }, [204, 200]);
+      expect(await llm.text('s', 'u')).toBe('answer');
+      expect(tried).toEqual(['a:free', 'openai/gpt-oss-120b']);
+    });
+
+    it('is not called when OpenRouter answers', async () => {
+      const llm = make({ groq }, [200]);
+      expect(await llm.text('s', 'u')).toBe('answer');
+      expect(tried).toEqual(['a:free']);
+    });
+
+    it('is skipped cleanly without a key', async () => {
+      const llm = make({ groq: { ...groq, apiKey: null } }, [429, 429, 200]);
+      expect(await llm.text('s', 'u')).toBeNull();
+      expect(tried).toEqual(['a:free', 'openrouter/free']);
+    });
+
+    it('works alone when only the Groq key is set', async () => {
+      const llm = make({ apiKey: null, groq }, [200]);
+      expect(llm.enabled).toBe(true);
+      expect(await llm.text('s', 'u')).toBe('answer');
+      expect(tried).toEqual(['openai/gpt-oss-120b']);
+    });
+
+    it('sends Groq its own reasoning setting and nothing of OpenRouter', async () => {
+      const llm = make({ groq, fallbackModels: 'none' }, [429, 200]);
+      await llm.text('s', 'u', { maxTokens: 100 });
+      expect(bodies[1]).toMatchObject({
+        max_tokens: 700,
+        reasoning_effort: 'low',
+      });
+      expect(bodies[1].reasoning).toBeUndefined();
+    });
   });
 });

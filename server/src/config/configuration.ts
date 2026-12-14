@@ -24,6 +24,15 @@ export default () => ({
     referer: process.env.OPENROUTER_REFERER ?? 'https://otlobly.app',
     title: process.env.OPENROUTER_TITLE ?? 'Otlobly',
     timeoutMs: parseInt(process.env.LLM_TIMEOUT_MS ?? '12000', 10),
+    // Second provider, tried when every model above is refused, down or
+    // empty (OpenRouter's free tier stops for the day after 50 calls).
+    // Unset key: no second provider.
+    groq: {
+      apiKey: nullableString(process.env.GROQ_API_KEY),
+      baseUrl: process.env.GROQ_BASE_URL ?? 'https://api.groq.com/openai/v1',
+      models:
+        process.env.GROQ_MODELS ?? 'openai/gpt-oss-120b,openai/gpt-oss-20b',
+    },
   },
   chat: {
     throttleLimit: parseInt(process.env.CHAT_THROTTLE_LIMIT ?? '10', 10),
