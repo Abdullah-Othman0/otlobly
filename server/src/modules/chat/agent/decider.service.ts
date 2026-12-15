@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { LlmService } from '../llm.service';
-import { namesCuisine, readMood } from './mood';
+import { asksOffers, namesCuisine, readMood } from './mood';
 import { ACTIONS, Action, ConversationState, currentCandidate } from './state';
 
 export interface Preference {
@@ -112,7 +112,18 @@ export class DeciderService {
   async decide(input: DecideInput): Promise<Decision> {
     // "اكل سوري" is a search, whatever the model makes of it; the free models
     // have read a bare "سوري" as "sorry".
-    if (!input.state.cart.length && namesCuisine(input.message)) {
+    // Money and offers are read by rules too: the free models have dropped
+    // "معايا ٢٠٠" and searched for a dish called "معايا".
+    const mood = readMood(input.message);
+    const plainWish =
+      !mood.food.length && !mood.avoid.length && !mood.include.length;
+    const budgetOnly = mood.maxPrice !== null && plainWish;
+    const offersOnly =
+      asksOffers(input.message) && plainWish && !mood.cuisine.length;
+    if (
+      !input.state.cart.length &&
+      (namesCuisine(input.message) || budgetOnly || offersOnly)
+    ) {
       return {
         action: 'SEARCH_FOOD',
         args: { query: input.message.trim() },

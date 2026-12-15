@@ -4,7 +4,7 @@ import { CatalogRepo } from '../repos/catalog.repo';
 import { DeliveryRepo } from '../repos/delivery.repo';
 import { OrderRepo } from '../repos/order.repo';
 import { DecisionArgs } from './decider.service';
-import { STOP_WORDS, readMood } from './mood';
+import { STOP_WORDS, asksOffers, readMood } from './mood';
 import {
   Action,
   Candidate,
@@ -131,6 +131,17 @@ export class ActionsService {
     if (stop) return stop;
 
     const mood = readMood(ctx.args.query, ctx.state.awaiting_mood);
+    // The app has no offers or discounts yet. Say so; don't search for a dish
+    // called "عروض".
+    const offers = asksOffers(ctx.args.query ?? '');
+    if (
+      offers &&
+      !mood.food.length &&
+      !mood.cuisine.length &&
+      mood.maxPrice === null
+    ) {
+      return { state: ctx.state, view: textView, note: 'no_offers' };
+    }
     if (ask && !ctx.state.mood_asked && !mood.food.length && !mood.signal) {
       return this.askMood(ctx);
     }
@@ -218,7 +229,7 @@ export class ActionsService {
       state,
       view: this.foodView(state),
       logIds,
-      note: noMatch ? 'no_match' : undefined,
+      note: noMatch ? 'no_match' : offers ? 'no_offers' : undefined,
     };
   }
 

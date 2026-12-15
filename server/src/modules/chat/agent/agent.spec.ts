@@ -351,6 +351,28 @@ describe('search stops repeating itself', () => {
     expect(result.state.candidates).toEqual([]);
   });
 
+  it('says there are no offers instead of searching for a dish called offers', async () => {
+    const state = { ...initialState(), mood_asked: true };
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state,
+      args: { query: 'عروض عندك؟' },
+    });
+    expect(result.note).toBe('no_offers');
+    expect(result.state).toBe(state);
+  });
+
+  it('shows a dish for a budget alone and keeps the budget', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: initialState(),
+      args: { query: 'معايا ٢٠٠ جنيه' },
+    });
+    expect(result.note).not.toBe('not_found');
+    expect(result.view.food).not.toBeNull();
+    expect(result.state.max_price).toBe(200);
+  });
+
   it('loosens the filter when only a mood found nothing', async () => {
     const result = await actions.execute('SEARCH_FOOD', {
       userId: 'u1',
