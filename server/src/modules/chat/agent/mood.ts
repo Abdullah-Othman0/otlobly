@@ -121,13 +121,55 @@ export const STOP_WORDS = new Set([
   'إيه',
   'egp',
   'pounds',
+  // Money talk: "معايا ٢٠٠", "٢٢٠ ومش مزود" are budgets, not dish names.
+  'معايا',
+  'معايه',
+  'معاك',
+  'عندك',
+  'عندي',
+  'عندكم',
+  'ومش',
+  'مزود',
+  'هزود',
+  'ازود',
+  'أزود',
+  'اكتر',
+  'أكتر',
+  'كفاية',
+  'فلوس',
+  'بالجنيه',
+  'دولار',
+  'اهو',
+  'أهو',
+  'money',
+  'dollars',
+  // Offers: the app has none yet; never a dish name.
+  'عروض',
+  'العروض',
+  'عرض',
+  'خصم',
+  'خصومات',
+  'offer',
+  'offers',
+  'discount',
+  'discounts',
+  'deal',
+  'deals',
+  'promo',
+  'promos',
 ]);
 
 const tokens = (text: string): string[] =>
   text
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length > 2 && !STOP_WORDS.has(w) && !/^\p{N}+$/u.test(w));
+    .filter(
+      (w) =>
+        w.length > 2 &&
+        !STOP_WORDS.has(w) &&
+        !/^\p{N}+$/u.test(w) &&
+        !/^(?:خ+|ه+|ha(?:ha)+)$/u.test(w),
+    );
 
 // Each mood: how the customer says it, and the catalog words it maps to.
 const LIGHT =
@@ -297,7 +339,16 @@ const NEGATION =
   /(?:مش عايز|مش عاوز|مش عايزة|مش حابب|مليش نفس(?:\s+(?:في|ف))?|فكك من|فكك|بلاش|من غير|بدون|ماعدا|ما عدا|\bno\b|\bnot\b|without|except|don'?t want)\s+([^،,.!؟?\n]+?)(?=\s+(?:بس|but|and)\s|\s+و(?:\s|عايز|عاوز)|[،,.!؟?\n]|$)/gi;
 
 const PRICE =
-  /(?:في حدود|حدود|تحت|اقل من|أقل من|مش اكتر من|مش أكتر من|ميزانيتي|ميزانية|بحد اقصى|بحد أقصى|under|below|max|budget|up to)\s*(\d+)|(\d+)\s*(?:جنيه|ج\b|egp|pounds?|le\b)/i;
+  /(?:في حدود|حدود|تحت|اقل من|أقل من|مش اكتر من|مش أكتر من|ميزانيتي|ميزانية|بحد اقصى|بحد أقصى|معايا|معايه|معاي|عندي|under|below|max|budget|up to|i have)\s*(\d+)|(\d+)\s*(?:جنيه|ج\b|egp|pounds?|le\b)/i;
+
+/** A bare amount ("٢٢٠ ومش مزود") with no dish named is a budget too. */
+const BARE_AMOUNT = /(?:^|\s)(\d{2,5})(?=\s|$|[.!؟?])/;
+const MIN_BUDGET = 30;
+
+const OFFERS =
+  /عروض|(?:^|\s)عرض(?=\s|$|[؟?!.])|خصم|خصومات|كوبون|برومو|offers?|discounts?|deals?|promos?|coupons?/i;
+/** They asked about offers or discounts; the app has none yet. */
+export const asksOffers = (text: string): boolean => OFFERS.test(text);
 
 const westernDigits = (s: string): string =>
   s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
@@ -340,19 +391,26 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
   if (SPICY.test(rest)) include.push(...INCLUDE.spicy);
   if (GROUP.test(rest)) include.push(...INCLUDE.group);
 
-  const price = raw.match(PRICE);
-  const named = price ? Number(price[1] ?? price[2]) : NaN;
-  const maxPrice =
-    Number.isFinite(named) && named > 0
-      ? named
-      : CHEAP.test(rest)
-        ? CHEAP_PRICE
-        : null;
+  const price = rest.match(PRICE);
+  if (price) rest = rest.replace(price[0], ' ');
 
   const cuisine = unique(cuisineTerms(rest));
   const food = tokens(rest).filter(
     (w) => !MOOD_WORD.test(w) && !CUISINE_WORD.test(w) && !ANYTHING.test(w),
   );
+
+  const bare = !price && !food.length ? rest.match(BARE_AMOUNT) : null;
+  const named = price
+    ? Number(price[1] ?? price[2])
+    : bare
+      ? Number(bare[1])
+      : NaN;
+  const maxPrice =
+    Number.isFinite(named) && named >= (price ? 1 : MIN_BUDGET)
+      ? named
+      : CHEAP.test(rest)
+        ? CHEAP_PRICE
+        : null;
   const anything = ANYTHING.test(raw);
   const finalAvoid = unique(avoid).filter((w) => !include.includes(w));
   return {

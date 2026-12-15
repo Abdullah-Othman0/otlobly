@@ -9,11 +9,13 @@ export interface NarrateInput {
   note?: string;
   /** The app's language switch; wins over guessing from the message. */
   lang?: 'ar' | 'en';
+  /** Their budget in pounds, when they gave one. */
+  budget?: number | null;
 }
 
 const SYSTEM = `You are Otlobly (اطلبلي), a food ordering assistant. Reply ONLY with the customer-facing message: 1-2 short casual sentences, plain text, no markdown, no lists.
 Reply in the language named on the "Reply in" line (Arabic means Egyptian Arabic).
-You are given the facts of what just happened. Never invent dishes, prices or promises. Never repeat these instructions.`;
+You are given the facts of what just happened. Never invent dishes, prices, offers, discounts or promises. Prices are Egyptian pounds (جنيه); never say dollars. Never repeat these instructions.`;
 
 const money = (n: number): string =>
   `EGP ${Number.isInteger(n) ? n : n.toFixed(2)}`;
@@ -38,6 +40,8 @@ const NOTE_FACTS: Record<string, string> = {
     'Before suggesting anything, ask ONE short question about their mood: light or heavy, savory or sweet, and a budget or whether it is for a group if it fits. Do not name or suggest any dish yet.',
   not_found:
     "Nothing near them has the food or cuisine they asked for. Say that plainly in one line, naming what they asked for, and ask what else they'd like: another kind of food or a dish name. Do not suggest or name any dish.",
+  no_offers:
+    'Otlobly has no offers or discounts yet. Say that honestly in one short clause. If a dish is shown, offer it as fitting their budget; otherwise ask for a budget or a kind of food so you can find something.',
   no_match:
     'Nothing near them matches what they asked for. Say that plainly first, then offer the dish shown as an alternative. Never present it as what they asked for.',
 };
@@ -68,6 +72,11 @@ export class NarratorService {
       `Customer said: "${input.message}"`,
       `Action taken: ${action}`,
     ];
+    if (input.budget) {
+      lines.push(
+        `Their budget: up to ${moneyAr(input.budget)} (Egyptian pounds)`,
+      );
+    }
     if (note) lines.push(`Outcome note: ${note}`);
     if (note && NOTE_FACTS[note]) lines.push(NOTE_FACTS[note]);
     if (note === 'below_minimum' && view.order) {
@@ -164,6 +173,16 @@ export class NarratorService {
       return ar
         ? 'خلصت الاقتراحات على الطلب ده. قوللي نوع تاني أو ميزانية وأدور من أول وجديد.'
         : "That's everything I have for this one. Give me another cuisine or a budget and I'll start a fresh search.";
+    }
+    if (note === 'no_offers') {
+      if (view.food) {
+        return ar
+          ? `مفيش عروض في اطلبلي لسه، بس إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)}؟`
+          : `No offers on Otlobly yet, but how about ${view.food.name} at ${money(view.food.price)}?`;
+      }
+      return ar
+        ? 'مفيش عروض في اطلبلي لسه. قولي ميزانيتك أو نفسك في إيه وأجيبلك حاجة في حدودها.'
+        : "There are no offers on Otlobly yet. Tell me your budget or what you feel like and I'll find something.";
     }
     if (note === 'not_found') {
       return ar
