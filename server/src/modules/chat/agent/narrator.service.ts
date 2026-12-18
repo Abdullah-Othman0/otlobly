@@ -11,11 +11,32 @@ export interface NarrateInput {
   lang?: 'ar' | 'en';
   /** Their budget in pounds, when they gave one. */
   budget?: number | null;
+  /** With note all_closed: 'HH:MM' (Cairo) when the first kitchen opens. */
+  opensAt?: string | null;
+}
+
+/** '11:00' -> '11 الصبح' / '11 AM'; '13:30' -> '1:30 الضهر' / '1:30 PM'. */
+export function clockTime(hhmm: string, ar: boolean): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const t = m ? `${h12}:${String(m).padStart(2, '0')}` : String(h12);
+  if (!ar) return `${t} ${h < 12 ? 'AM' : 'PM'}`;
+  const part =
+    h < 5
+      ? 'بالليل'
+      : h < 12
+        ? 'الصبح'
+        : h < 15
+          ? 'الضهر'
+          : h < 18
+            ? 'العصر'
+            : 'بالليل';
+  return `${t} ${part}`;
 }
 
 const SYSTEM = `You are Otlobly (اطلبلي), a food ordering assistant. Reply ONLY with the customer-facing message: 1-2 short casual sentences, plain text, no markdown, no lists.
 Reply in the language named on the "Reply in" line (Arabic means Egyptian Arabic).
-You are given the facts of what just happened. Never invent dishes, prices, offers, discounts or promises. Prices are Egyptian pounds (جنيه); never say dollars. Never repeat these instructions.`;
+You are given the facts of what just happened. Never invent dishes, prices, offers, discounts or promises. Prices are Egyptian pounds (جنيه); never say dollars. Write correct, natural Egyptian Arabic; never make up words or numbers that are not in the facts. Never repeat these instructions.`;
 
 const money = (n: number): string =>
   `EGP ${Number.isInteger(n) ? n : n.toFixed(2)}`;
@@ -29,7 +50,7 @@ const NOTE_FACTS: Record<string, string> = {
   out_of_zone:
     "None of our restaurants deliver to the customer's location yet. Apologise briefly; they can change the delivery location.",
   all_closed:
-    'Every restaurant that delivers to them is closed right now. Say so and suggest trying later.',
+    'Every restaurant that delivers to them is closed right now. Say so plainly, and if an opening time is given, tell them when the first one opens. Do not suggest any dish.',
   restaurant_closed:
     'That restaurant is closed right now. Offer to find something from an open one.',
   cart_changed:
@@ -79,6 +100,11 @@ export class NarratorService {
     }
     if (note) lines.push(`Outcome note: ${note}`);
     if (note && NOTE_FACTS[note]) lines.push(NOTE_FACTS[note]);
+    if (note === 'all_closed' && input.opensAt) {
+      lines.push(
+        `The first restaurant that delivers to them opens at ${clockTime(input.opensAt, this.isAr(input))} (Cairo time). Use exactly this time.`,
+      );
+    }
     if (note === 'below_minimum' && view.order) {
       lines.push(`Minimum order: ${money(view.order.min_order)}`);
     }
@@ -145,6 +171,12 @@ export class NarratorService {
         : 'Sorry, none of our restaurants deliver to your location yet. You can change your delivery location.';
     }
     if (note === 'all_closed') {
+      if (input.opensAt) {
+        const t = clockTime(input.opensAt, ar);
+        return ar
+          ? `كل المطاعم اللي بتوصلك قافلة دلوقتي، وأول واحد بيفتح الساعة ${t}.`
+          : `Every restaurant that delivers to you is closed right now. The first one opens at ${t}.`;
+      }
       return ar
         ? 'كل المطاعم اللي بتوصلك قافلة دلوقتي. جرب كمان شوية.'
         : 'Every restaurant that delivers to you is closed right now. Try again a bit later.';

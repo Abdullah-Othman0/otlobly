@@ -55,6 +55,26 @@ export class DeliveryRepo {
     return 'ok';
   }
 
+  /** 'HH:MM' (Cairo time) when the first kitchen that delivers to them opens
+   *  next, or null when none does. */
+  async nextOpening(userId: string): Promise<string | null> {
+    const res = await this.db.query<{ opens_at: string }>(
+      `select to_char(r.opens_at, 'HH24:MI') as opens_at
+       from public.restaurants r, public.users u
+       where u.id = $1
+         and r.is_active
+         and ST_DWithin(r.location, u.delivery_location, r.delivery_radius_km * 1000)
+       order by (
+         (extract(epoch from r.opens_at)
+           - extract(epoch from (now() at time zone 'Africa/Cairo')::time)
+           + 86400)::int % 86400
+       )
+       limit 1`,
+      [userId],
+    );
+    return res.rows[0]?.opens_at ?? null;
+  }
+
   async quote(userId: string, restaurantId: string): Promise<Quote | null> {
     const res = await this.db.query<{
       restaurant_name: string;
