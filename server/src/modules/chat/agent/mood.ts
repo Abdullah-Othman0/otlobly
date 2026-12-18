@@ -20,6 +20,8 @@ export interface Mood {
   anything: boolean;
   /** "أرخص", "cheaper": cheaper than the dish on screen. */
   cheaper: boolean;
+  /** "رخيص" / "مش غالية" with no number: cheap dishes, not a budget. */
+  cheap: boolean;
   /** They answered something about mood, budget or company. */
   signal: boolean;
   /** "جعان" and nothing else: hungry, but no hint of what. */
@@ -231,7 +233,7 @@ const GROUP =
   /جماعة|جماعه|عيلة|عيله|العيلة|العيله|اصحابي|أصحابي|صحابي|لمة|لمه|group|family|friends|sharing/i;
 const ALONE = /لوحدي|alone|just me/i;
 const CHEAP =
-  /رخيص|رخيصة|رخيصه|على قد|ع قد|اقتصادي|مفلس|cheap|budget|affordable/i;
+  /رخيص|رخيصة|رخيصه|مش غالي|مش غاليه|مش غالية|على قد|ع قد|اقتصادي|مفلس|cheap|budget|affordable|not expensive|not too pricey/i;
 const CHEAPER = /أرخص|ارخص|ارخص شوية|cheaper|less expensive|lower price/i;
 const ANYTHING =
   /اي حاجة|أي حاجة|اي حاجه|أي حاجه|اقترح|انت اختار|إنت اختار|اختارلي|على ذوقك|مش فارقة|مش فارقه|anything|whatever|you pick|surprise me|up to you/i;
@@ -477,12 +479,9 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
     : bare
       ? Number(bare[1])
       : NaN;
-  const maxPrice =
-    Number.isFinite(named) && named >= (price ? 1 : MIN_BUDGET)
-      ? named
-      : CHEAP.test(rest) && !CHEAPER.test(rest)
-        ? CHEAP_PRICE
-        : null;
+  const hasNumber = Number.isFinite(named) && named >= (price ? 1 : MIN_BUDGET);
+  const cheap = !hasNumber && CHEAP.test(rest) && !CHEAPER.test(rest);
+  const maxPrice = hasNumber ? named : cheap ? CHEAP_PRICE : null;
   const anything = ANYTHING.test(raw);
   const cheaper = CHEAPER.test(rest);
   const finalAvoid = unique(avoid).filter((w) => !include.includes(w));
@@ -504,6 +503,7 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
     maxPrice,
     anything,
     cheaper,
+    cheap,
     signal:
       cheaper ||
       include.length > 0 ||

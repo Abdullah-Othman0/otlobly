@@ -69,6 +69,10 @@ const NOTE_FACTS: Record<string, string> = {
     'Otlobly has no offers or discounts yet. Say that honestly in one short clause. If a dish is shown, offer it as fitting their budget; otherwise ask for a budget or a kind of food so you can find something.',
   ack_draft:
     'Their order is still waiting, and its card is attached. Give the total and ask in one line whether to place it or change something.',
+  not_in_order:
+    'They asked to remove a dish that is not in their order, so nothing was removed. Say so, naming it, and show what is in the order.',
+  all_done:
+    'They said they want nothing now. Reply in one short friendly line that you are here when they want to order. No dish, no question.',
   ack_viewing:
     'A dish is on screen and they only acknowledged it. Ask in one line whether to order it or see another. Do not name a new dish.',
   dropped:
@@ -307,6 +311,11 @@ export class NarratorService {
         ? 'مش لاقي اللي طلبته في المطاعم اللي بتوصلك دلوقتي. تحب نوع أكل تاني ولا اسم طبق معين؟'
         : 'None of the places that deliver to you have that right now. Want another kind of food, or a specific dish?';
     }
+    if (note === 'no_match' && view.food && d.budget) {
+      return ar
+        ? `مفيش اللي طلبته في حدود ${moneyAr(d.budget)} بالتوصيل. أقرب حاجة ${view.food.name} بـ ${moneyAr(view.food.price)}، تمشي؟`
+        : `Nothing like that fits ${money(d.budget)} with delivery. The closest is ${view.food.name} at ${money(view.food.price)}. Want it?`;
+    }
     if (note === 'no_match' && view.food) {
       return ar
         ? `مش لاقي اللي طلبته قريب منك دلوقتي. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)} بداله؟`
@@ -316,6 +325,11 @@ export class NarratorService {
       return ar
         ? `شلته من طلبك. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)} بداله؟`
         : `Took it out of your order. How about ${view.food.name} at ${money(view.food.price)} instead?`;
+    }
+    if (note === 'all_done') {
+      return ar
+        ? 'تمام، ولو جعت أنا هنا.'
+        : "Alright, I'm here whenever you're hungry.";
     }
     if (note === 'ack_viewing') {
       return ar
@@ -355,11 +369,21 @@ export class NarratorService {
             ? `بدأت طلب جديد من ${d.itemKitchen ?? 'المطعم التاني'}${d.dropped?.length ? ` وشلت ${d.dropped.join(' و')}` : ''}. `
             : `Started a fresh order from ${d.itemKitchen ?? 'the other kitchen'}${d.dropped?.length ? ` and took out ${d.dropped.join(', ')}` : ''}. `
           : '';
+      if (note === 'not_in_order') {
+        return ar
+          ? `${d.item ?? 'ده'} مش في طلبك، فمشلتش حاجة. ده طلبك، الإجمالي ${moneyAr(view.order.total)}.`
+          : `${d.item ?? 'That'} isn't in your order, so nothing came out. Here it is, ${money(view.order.total)} all in.`;
+      }
+      if (note === 'removed' && d.item) {
+        return ar
+          ? `شلت ${d.item}. ده طلبك، الإجمالي ${moneyAr(view.order.total)}. أأكده؟`
+          : `Took out ${d.item}. Here's your order, ${money(view.order.total)} all in. Shall I place it?`;
+      }
       const put =
         d.item && input.action === 'ADD_ITEM' && note !== 'switched_restaurant'
           ? ar
-            ? `ضفت ${d.qty && d.qty > 1 ? `${d.qty} ` : ''}${d.item}. `
-            : `Added ${d.qty && d.qty > 1 ? `${d.qty}x ` : ''}${d.item}. `
+            ? `ضفت ${d.alsoAdded ? `${d.alsoAdded} و` : ''}${d.qty && d.qty > 1 ? `${d.qty} ` : ''}${d.item}. `
+            : `Added ${d.alsoAdded ? `${d.alsoAdded} and ` : ''}${d.qty && d.qty > 1 ? `${d.qty}x ` : ''}${d.item}. `
           : '';
       return ar
         ? `${prefix}${put}ده طلبك، الإجمالي ${moneyAr(view.order.total)}. أأكده؟`

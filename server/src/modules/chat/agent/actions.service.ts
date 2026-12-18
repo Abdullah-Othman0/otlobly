@@ -63,6 +63,8 @@ export interface NoteDetail {
   over?: number;
   /** The size they asked for and the dish that went in instead. */
   sizeAsked?: string;
+  /** A dish put in the cart before the one named, e.g. the burger on screen. */
+  alsoAdded?: string;
   /** Dishes taken out when the order moved to another kitchen. */
   dropped?: string[];
   /** How many of the dish went in. */
@@ -239,9 +241,16 @@ export class ActionsService {
       mood.cheaper && shownPrice !== null ? Math.floor(shownPrice) - 1 : null;
     // Their budget is what they pay in all, delivery included; "أرخص" only
     // caps the dish and is not a new budget.
-    const budget = mood.maxPrice ?? ctx.state.max_price;
+    // "مش غالية" caps the dish, not the order, and is not remembered.
+    const budget = mood.cheap
+      ? ctx.state.max_price
+      : (mood.maxPrice ?? ctx.state.max_price);
     const maxPrice =
-      cheaperThan !== null && cheaperThan > 0 ? cheaperThan : null;
+      cheaperThan !== null && cheaperThan > 0
+        ? cheaperThan
+        : mood.cheap
+          ? mood.maxPrice
+          : null;
 
     const terms = [
       ...mood.cuisine,
@@ -294,6 +303,15 @@ export class ActionsService {
       (dishOnly && terms.length
         ? ((await this.pick(ctx, limit, terms, ctx.state.shown, dishOnly)) ??
           (await this.pick(ctx, limit, terms, [], dishOnly)))
+        : null) ??
+      // "بيتزا مش غالية" and no pizza is that cheap: the cheapest pizza.
+      (mood.cheap && terms.length
+        ? ((
+            await this.pick(ctx, limit, terms, [], {
+              ...filters,
+              maxPrice: null,
+            })
+          )?.sort((a, b) => a.price - b.price) ?? null)
         : null);
     const remembered = {
       mood_asked: true,
@@ -378,6 +396,7 @@ export class ActionsService {
           : dropped
             ? 'dropped'
             : undefined,
+      ...(noMatch && budget ? { detail: { budget } } : {}),
     };
   }
 
@@ -592,6 +611,29 @@ export class ActionsService {
       return { state, view: textView, note: 'nothing_shown' };
     }
     const qty = Math.min(Math.max(ctx.args.qty ?? 1, 1), 20);
+    // "عايز برجر" then "زود بطاطس": the burger on screen plus the fries, not
+    // the fries alone. Only with no order open yet and the same kitchen.
+    if (
+      !state.cart.length &&
+      shown &&
+      target.menu_item_id !== shown.menu_item_id &&
+      target.restaurant_id === shown.restaurant_id
+    ) {
+      const first = await this.putInCart(ctx, state, shown, 1, {
+        switchOk: false,
+        overBudgetOk: false,
+      });
+      if (!first.state.cart.length) return first;
+      const both = await this.putInCart(ctx, first.state, target, qty, {
+        switchOk: false,
+        overBudgetOk: false,
+        sizeAsked,
+      });
+      if (both.note === undefined) {
+        both.detail = { ...both.detail, alsoAdded: shown.name };
+      }
+      return both;
+    }
     // Tapping "add" again on the same card after we asked is the yes.
     const again =
       ctx.tapped && pending?.candidate.menu_item_id === target.menu_item_id;
@@ -730,15 +772,34 @@ export class ActionsService {
         note: 'empty_cart',
       });
     }
-    const wanted = ctx.args.item?.toLowerCase();
-    const victim = wanted
-      ? (ctx.state.cart.find((l) => l.name.toLowerCase().includes(wanted)) ??
-        ctx.state.cart[ctx.state.cart.length - 1])
+    const wanted = ctx.args.item ? dishRequest(ctx.args.item).words : [];
+    // A dish they named is that dish or nothing: "شيل البيبسي" with no Pepsi in
+    // the order used to take out the last line instead.
+    const victim = wanted.length
+      ? ctx.state.cart.find((l) => this.lineIs(l, wanted))
       : ctx.state.cart[ctx.state.cart.length - 1];
+    if (!victim) {
+      return Promise.resolve({
+        state: ctx.state,
+        view: this.orderView(ctx.state, 'draft'),
+        note: 'not_in_order',
+        detail: { item: ctx.args.item },
+      });
+    }
     const cart = ctx.state.cart.filter(
       (l) => l.menu_item_id !== victim.menu_item_id,
     );
-    return Promise.resolve(this.afterCartEdit(ctx.state, cart, 'removed'));
+    const r = this.afterCartEdit(ctx.state, cart, 'removed');
+    return Promise.resolve({ ...r, detail: { item: victim.name } });
+  }
+
+  /** Every word they named starts a word of the line ("البطاطس" -> بطاطس). */
+  private lineIs(line: CartLine, words: string[]): boolean {
+    const name = ` ${line.name.toLowerCase()} ${(line.category ?? '').toLowerCase()}`;
+    return words.every((w) => {
+      const bare = w.toLowerCase().replace(/^(بال|ال)(?=..)/, '');
+      return name.includes(` ${bare}`) || name.includes(` ال${bare}`);
+    });
   }
 
   private updateItem(ctx: ActionContext): Promise<ActionResult> {
@@ -914,6 +975,14 @@ export class ActionsService {
   ): Promise<ActionResult> {
     // "تمام" while an order waits must not drop it out of sight: show it again
     // and ask. With a dish on screen, offer the two ways forward.
+    // "لا خلاص" with nothing in the order: they want nothing now.
+    if (!note && ctx.args.done && !ctx.state.cart.length) {
+      return Promise.resolve({
+        state: { ...ctx.state, candidates: [], pending: null },
+        view: textView,
+        note: 'all_done',
+      });
+    }
     if (!note && ctx.state.cart.length) {
       return Promise.resolve({
         state: ctx.state,
