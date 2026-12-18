@@ -101,7 +101,7 @@ export class LlmService {
       let models = this.primaryModels(kind);
       // openrouter/free hands the prompt to whichever free model has room,
       // often a small one that writes broken Arabic. With Gemini set, it goes
-      // after Gemini instead of before.
+      // after every Gemini model instead of before.
       if (gemini && models.length > 1 && models.includes(OPENROUTER_FREE)) {
         models = models.filter((m) => m !== OPENROUTER_FREE);
         freeRouter = {
@@ -112,6 +112,9 @@ export class LlmService {
           models: [OPENROUTER_FREE],
         };
       }
+      // Gemini's first model (Flash Lite: 15 a minute, 500 a day free) goes
+      // ahead of the free OpenRouter model, which is often rate-limited.
+      if (gemini) out.push({ ...gemini, models: gemini.models.slice(0, 1) });
       out.push({
         name: kind === 'openrouter' ? 'openrouter' : 'primary',
         kind,
@@ -120,8 +123,12 @@ export class LlmService {
         models,
       });
     }
-    // Backups, each left out until its key is set.
-    if (gemini) out.push(gemini);
+    // Backups, each left out until its key is set. Without a primary key,
+    // Gemini is tried whole here; with one, only its later models are left.
+    if (gemini) {
+      const later = apiKey ? gemini.models.slice(1) : gemini.models;
+      if (later.length) out.push({ ...gemini, models: later });
+    }
     if (freeRouter) out.push(freeRouter);
     const groq = this.backup('groq', 'https://api.groq.com/openai/v1');
     if (groq) out.push(groq);
@@ -162,7 +169,14 @@ export class LlmService {
     temperature: number,
     maxTokens: number,
   ): Promise<string | null> {
-    for (const provider of this.providers()) {
+    // A provider whose every model just said 429 is skipped while it cools
+    // down, unless all of them are cooling, so a call is always made.
+    const now = Date.now();
+    const all = this.providers();
+    const warm = all.filter((p) =>
+      p.models.some((m) => (this.coolUntil.get(`${p.name}:${m}`) ?? 0) <= now),
+    );
+    for (const provider of warm.length ? warm : all) {
       const outcome = await this.tryProvider(
         provider,
         system,
