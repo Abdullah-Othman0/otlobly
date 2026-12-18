@@ -63,6 +63,10 @@ const NOTE_FACTS: Record<string, string> = {
     "Nothing near them has the food or cuisine they asked for. Say that plainly in one line, naming what they asked for, and ask what else they'd like: another kind of food or a dish name. Do not suggest or name any dish.",
   no_offers:
     'Otlobly has no offers or discounts yet. Say that honestly in one short clause. If a dish is shown, offer it as fitting their budget; otherwise ask for a budget or a kind of food so you can find something.',
+  ack_draft:
+    'Their order is still waiting, and its card is attached. Give the total and ask in one line whether to place it or change something.',
+  ack_viewing:
+    'A dish is on screen and they only acknowledged it. Ask in one line whether to order it or see another. Do not name a new dish.',
   no_match:
     'Nothing near them matches what they asked for. Say that plainly first, then offer the dish shown as an alternative. Never present it as what they asked for.',
 };
@@ -155,7 +159,12 @@ export class NarratorService {
     const ar = this.isAr(input);
     const { view, note } = input;
 
-    if (note === 'need_location' || note === 'need_details') {
+    if (note === 'need_details') {
+      return ar
+        ? 'قبل ما أأكد الطلب محتاج مكان التوصيل ورقم موبايلك وعنوانك بالتفصيل. كملهم من الزرار تحت.'
+        : 'Before I place it I need your delivery pin, phone number and full address. Fill them in with the button below.';
+    }
+    if (note === 'need_location') {
       return ar
         ? 'محتاج أعرف أوصلك فين الأول. حدد مكان التوصيل من الزرار تحت.'
         : 'First I need to know where to deliver. Set your delivery location with the button below.';
@@ -225,6 +234,11 @@ export class NarratorService {
       return ar
         ? `مش لاقي اللي طلبته قريب منك دلوقتي. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)} بداله؟`
         : `Nothing near you matches that right now. How about ${view.food.name} at ${money(view.food.price)} instead?`;
+    }
+    if (note === 'ack_viewing') {
+      return ar
+        ? 'تمام. تحب تطلبه ولا أجيبلك غيره؟'
+        : 'Got it. Want to order it, or see another?';
     }
     if (note === 'at_start' && view.food) {
       return ar

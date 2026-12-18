@@ -82,6 +82,9 @@ const toCartLine = (c: Candidate, qty: number): CartLine => ({
 // Every action is a pure-ish transition: state in, state + view out. The LLM
 // picks the name; nothing here trusts it blindly — an action that does not fit
 // the state degrades to something that does.
+const HANDOVER =
+  /انت|إنت|انتا|اي حاجة|أي حاجة|اي حاجه|أي حاجه|ذوقك|مش فارق|اختارلي|anything|whatever|you pick|surprise|up to you/i;
+
 @Injectable()
 export class ActionsService {
   private readonly handlers: Record<Action, Handler> = {
@@ -147,20 +150,74 @@ export class ActionsService {
     ) {
       return { state: ctx.state, view: textView, note: 'no_offers' };
     }
-    if (ask && !ctx.state.mood_asked && !mood.food.length && !mood.signal) {
+    // "اقترح عليا" asks for a suggestion without saying what they feel like:
+    // ask once. "انت اختار" / "أي حاجة" really hands the choice over.
+    const onlyAnything =
+      mood.anything &&
+      !HANDOVER.test(ctx.args.query ?? '') &&
+      !mood.include.length &&
+      !mood.cuisine.length &&
+      !mood.avoid.length &&
+      mood.maxPrice === null &&
+      !mood.cheaper;
+    if (
+      ask &&
+      !ctx.state.mood_asked &&
+      !mood.food.length &&
+      (!mood.signal || onlyAnything)
+    ) {
       return this.askMood(ctx);
     }
+
+    // "مش عايز بيتزا" or "أرخص" right after "ايطالي" narrows that search; it
+    // is not a new one. Without a food or cuisine of their own, the last
+    // search's carries over.
+    const refining =
+      !mood.food.length &&
+      !mood.cuisine.length &&
+      (mood.avoid.length > 0 || mood.maxPrice !== null || mood.cheaper);
+    const before = refining ? readMood(ctx.state.query) : null;
+    const query =
+      before && ctx.state.query
+        ? `${ctx.state.query} ${ctx.args.query ?? ''}`.trim()
+        : (ctx.args.query ?? ctx.state.query);
 
     // Refusals and budget last the whole session: "مش عايز سوشي" still holds
     // three "غيره" later. Naming a refused food again takes it back.
     const avoid = [...new Set([...ctx.state.avoid, ...mood.avoid])].filter(
       (w) => !mood.food.includes(w),
     );
-    const maxPrice = mood.maxPrice ?? ctx.state.max_price;
-    const filters = { avoid, maxPrice };
+    const shownPrice = currentCandidate(ctx.state)?.price ?? null;
+    const cheaperThan =
+      mood.cheaper && shownPrice !== null ? Math.floor(shownPrice) - 1 : null;
+    const maxPrice =
+      [mood.maxPrice ?? ctx.state.max_price, cheaperThan]
+        .filter((n): n is number => n !== null && n > 0)
+        .sort((a, b) => a - b)[0] ?? null;
+
+    const terms = [
+      ...mood.cuisine,
+      ...mood.food,
+      ...mood.include,
+      ...(before ? [...before.cuisine, ...before.food, ...before.include] : []),
+    ]
+      .filter((w) => !avoid.includes(w))
+      .slice(0, 30);
+    // A family platter is a poor first guess for one person who named
+    // nothing; it stays findable by name or for a group.
+    const solo =
+      !terms.length && !/sharing/.test(mood.include.join(' '))
+        ? ['sharing']
+        : [];
+    // "أرخص" after a main means a cheaper meal, not a dessert or a drink.
+    const shownCategory = currentCandidate(ctx.state)?.category ?? '';
+    const sameKind =
+      cheaperThan !== null && !/dessert|drink|side/i.test(shownCategory)
+        ? ['dessert', 'drink', 'sides']
+        : [];
+    const filters = { avoid: [...avoid, ...solo, ...sameKind], maxPrice };
 
     const limit = this.num('chat.candidateLimit', 10);
-    const terms = [...mood.cuisine, ...mood.food, ...mood.include].slice(0, 30);
     // Four tries, each one looser: what they asked for minus what they have
     // already seen → same words, repeats allowed → anything not seen → anything.
     // Refusals and budget hold on every try: a dish they said no to is worse
@@ -186,7 +243,7 @@ export class ActionsService {
           ...ctx.state,
           ...remembered,
           phase: 'IDLE',
-          query: ctx.args.query ?? ctx.state.query,
+          query,
           candidates: [],
           cursor: 0,
         },
@@ -223,7 +280,7 @@ export class ActionsService {
       ...ctx.state,
       ...remembered,
       phase: 'VIEWING_RECOMMENDATION',
-      query: ctx.args.query ?? ctx.state.query,
+      query,
       candidates,
       cursor: 0,
       // Only the dish on screen counts as seen; the other fetched candidates
@@ -617,6 +674,22 @@ export class ActionsService {
     ctx: ActionContext,
     note?: string,
   ): Promise<ActionResult> {
+    // "تمام" while an order waits must not drop it out of sight: show it again
+    // and ask. With a dish on screen, offer the two ways forward.
+    if (!note && ctx.state.cart.length) {
+      return Promise.resolve({
+        state: ctx.state,
+        view: this.orderView(ctx.state, 'draft'),
+        note: 'ack_draft',
+      });
+    }
+    if (!note && ctx.state.candidates.length) {
+      return Promise.resolve({
+        state: ctx.state,
+        view: textView,
+        note: 'ack_viewing',
+      });
+    }
     return Promise.resolve({ state: ctx.state, view: textView, note });
   }
 
