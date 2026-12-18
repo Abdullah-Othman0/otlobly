@@ -67,6 +67,8 @@ const NOTE_FACTS: Record<string, string> = {
     'Their order is still waiting, and its card is attached. Give the total and ask in one line whether to place it or change something.',
   ack_viewing:
     'A dish is on screen and they only acknowledged it. Ask in one line whether to order it or see another. Do not name a new dish.',
+  dropped:
+    'They refused a dish that was in their order draft, so it was taken out of the order. Say so in a few words, then offer the dish shown instead.',
   no_match:
     'Nothing near them matches what they asked for. Say that plainly first, then offer the dish shown as an alternative. Never present it as what they asked for.',
 };
@@ -234,6 +236,11 @@ export class NarratorService {
       return ar
         ? `مش لاقي اللي طلبته قريب منك دلوقتي. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)} بداله؟`
         : `Nothing near you matches that right now. How about ${view.food.name} at ${money(view.food.price)} instead?`;
+    }
+    if (note === 'dropped' && view.food) {
+      return ar
+        ? `شلته من طلبك. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)} بداله؟`
+        : `Took it out of your order. How about ${view.food.name} at ${money(view.food.price)} instead?`;
     }
     if (note === 'ack_viewing') {
       return ar
