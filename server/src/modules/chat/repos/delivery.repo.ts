@@ -75,7 +75,11 @@ export class DeliveryRepo {
     return res.rows[0]?.opens_at ?? null;
   }
 
-  async quote(userId: string, restaurantId: string): Promise<Quote | null> {
+  async quote(
+    userId: string,
+    restaurantId: string,
+    lang: 'ar' | 'en' = 'en',
+  ): Promise<Quote | null> {
     const res = await this.db.query<{
       restaurant_name: string;
       in_range: boolean | null;
@@ -86,7 +90,8 @@ export class DeliveryRepo {
       prep_minutes: number;
     }>(
       `select
-         r.name as restaurant_name,
+         case when $3 = 'ar' then coalesce(nullif(r.name_ar, ''), r.name)
+              else r.name end as restaurant_name,
          r.is_active
            and ST_DWithin(r.location, u.delivery_location, r.delivery_radius_km * 1000) as in_range,
          r.is_active and public.is_open_now(r.opens_at, r.closes_at) as open,
@@ -96,7 +101,7 @@ export class DeliveryRepo {
          r.prep_minutes
        from public.restaurants r, public.users u
        where r.id = $2 and u.id = $1`,
-      [userId, restaurantId],
+      [userId, restaurantId, lang],
     );
     const row = res.rows[0];
     if (!row || row.distance_km === null) return null;

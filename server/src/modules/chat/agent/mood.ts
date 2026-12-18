@@ -22,6 +22,8 @@ export interface Mood {
   cheaper: boolean;
   /** They answered something about mood, budget or company. */
   signal: boolean;
+  /** "جعان" and nothing else: hungry, but no hint of what. */
+  hungryOnly: boolean;
 }
 
 // The customer types sentences, the catalog stores words. Fillers would match
@@ -219,6 +221,8 @@ const LIGHT =
   /خفيف|خفيفه|خفيفة|صحي|صحية|صحيه|دايت|سلطة|سلطه|light|healthy|diet|salad/i;
 const HEAVY =
   /تقيل|تقيله|تقيلة|جعان|جعانه|جعانة|مفجوع|يشبع|مشبع|heavy|hungry|starving|filling/i;
+// "جعان" says how much, not what: on its own it gets the mood question.
+const HUNGRY = /جعان|جعانه|جعانة|جعانين|مفجوع|hungry|starving/gi;
 const SWEET =
   /حلويات|حلوى|حاجه حلوه|حاجة حلوة|حاجة حلوه|حاجه حلوة|dessert|sweet/i;
 const SAVORY = /حادق|حادقه|حادقة|مالح|مالحة|savou?ry|salty/i;
@@ -234,7 +238,7 @@ const ANYTHING =
 
 // A cuisine is not a word on any dish ("سوري" is on nothing), so each one maps
 // to the dishes and restaurants that stand for it in the catalog.
-const CUISINES: Array<[RegExp, string[]]> = [
+const CUISINES: Array<[RegExp, string[], string[]?]> = [
   [
     /سوري|سورى|سوريا|سورية|سوريه|شامي|شامى|شوام|لبناني|لبنانى|لبنان|حلبي|syrian|syria|levant|lebanese|shami/i,
     [
@@ -287,6 +291,8 @@ const CUISINES: Array<[RegExp, string[]]> = [
       'بيتزا',
       'باستا',
     ],
+    // Koshary is tagged pasta; it is not what "Italian" means.
+    ['koshary', 'koshari', 'كشري', 'macarona', 'مكرونة بشاميل'],
   ],
   [
     /ياباني|يابانى|صيني|صينى|كوري|كورى|اسيوي|آسيوي|japanese|chinese|korean|asian/i,
@@ -354,6 +360,28 @@ const CUISINE_WORD = new RegExp(CUISINES.map(([r]) => r.source).join('|'), 'i');
 const cuisineTerms = (text: string): string[] =>
   CUISINES.filter(([r]) => r.test(text)).flatMap(([, terms]) => terms);
 
+// Names for a chat's title, in the same order as CUISINES.
+const CUISINE_LABELS: Array<[string, string]> = [
+  ['أكل سوري', 'Syrian food'],
+  ['أكل مصري', 'Egyptian food'],
+  ['أكل إيطالي', 'Italian food'],
+  ['أكل آسيوي', 'Asian food'],
+  ['أكل هندي', 'Indian food'],
+  ['سي فود', 'Seafood'],
+  ['أكل أمريكاني', 'American food'],
+  ['مشويات', 'Grills'],
+];
+
+/** "اكل سوري تحت 200" → "أكل سوري", for a chat's title. */
+export const cuisineLabel = (text: string, ar: boolean): string | null => {
+  const i = CUISINES.findIndex(([r]) => r.test(text));
+  return i >= 0 ? CUISINE_LABELS[i][ar ? 0 : 1] : null;
+};
+
+/** Dishes a named cuisine rules out even when their tags match it. */
+export const cuisineExclusions = (text: string): string[] =>
+  CUISINES.filter(([r]) => r.test(text)).flatMap(([, , not]) => not ?? []);
+
 /** True when the message names a cuisine ("اكل سوري", "italian"). */
 export const namesCuisine = (text: string): boolean => CUISINE_WORD.test(text);
 
@@ -380,7 +408,7 @@ const CHEAP_PRICE = 150;
 // "مش عايز سوشي", "فكك من البيتزا", "no seafood". The refused part runs to the
 // end of the clause; "بس عايز…" or a comma starts the next wish.
 const NEGATION =
-  /(?:مش عايز|مش عاوز|مش عايزة|مش حابب|مليش نفس(?:\s+(?:في|ف))?|فكك من|فكك|بلاش|من غير|بدون|ماعدا|ما عدا|\bno\b|\bnot\b|without|except|don'?t want)\s+([^،,.!؟?\n]+?)(?=\s+(?:بس|but|and)\s|\s+و(?:\s|عايز|عاوز)|[،,.!؟?\n]|$)/gi;
+  /(?:مش عايز|مش عاوز|مش عايزة|مش حابب|مليش نفس(?:\s+(?:في|ف))?|فكك من|فكك|فاكس من|فاكس|سيبك من|بلاش|من غير|بدون|ماعدا|ما عدا|\bno\b|\bnot\b|without|except|don'?t want)\s+([^،,.!؟?\n]+?)(?=\s+(?:بس|but|and)\s|\s+و(?:\s|عايز|عاوز)|[،,.!؟?\n]|$)/gi;
 
 const PRICE =
   /(?:في حدود|حدود|تحت|اقل من|أقل من|مش اكتر من|مش أكتر من|ميزانيتي|ميزانية|بحد اقصى|بحد أقصى|معايا|معايه|معاي|عندي|under|below|max|budget|up to|i have)\s*(\d+)|(\d+)\s*(?:جنيه|ج\b|egp|pounds?|le\b)/i;
@@ -458,6 +486,16 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
   const anything = ANYTHING.test(raw);
   const cheaper = CHEAPER.test(rest);
   const finalAvoid = unique(avoid).filter((w) => !include.includes(w));
+  const withoutHunger = rest.replace(HUNGRY, ' ');
+  const hungryOnly =
+    rest !== withoutHunger &&
+    !price &&
+    !cuisine.length &&
+    !food.length &&
+    !finalAvoid.length &&
+    ![LIGHT, HEAVY, SWEET, SAVORY, SPICY, GROUP, ALONE, CHEAP, CHEAPER].some(
+      (r) => r.test(withoutHunger),
+    );
   return {
     food: unique(food).slice(0, 6),
     include: unique(include),
@@ -474,5 +512,44 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
       maxPrice !== null ||
       anything ||
       ALONE.test(rest),
+    hungryOnly,
   };
 }
+
+// Sizes on the menu ("كشري صغير", "Koshary Large"). The word they say is
+// a preference, not part of the dish name.
+const SIZES: Array<[RegExp, string[]]> = [
+  [/صغير|صغيرة|صغيره|سمول|small|mini/i, ['صغير', 'small', 'mini']],
+  [
+    /وسط|متوسط|ميديم|ميديوم|medium|regular|ريجولار/i,
+    ['وسط', 'متوسط', 'medium', 'regular'],
+  ],
+  [/كبير|كبيرة|كبيره|لارج|large|big|جامبو|jumbo/i, ['كبير', 'large', 'big']],
+];
+const SIZE_WORD = new RegExp(SIZES.map(([r]) => r.source).join('|'), 'i');
+
+/**
+ * A dish named in a message, split into the words that must all be in its
+ * name and the size they asked for, if any. "زود كشري ميديم" →
+ * words ["كشري"], size ["وسط", "متوسط", "medium", "regular"].
+ */
+export function dishRequest(text: string): {
+  words: string[];
+  size: string[];
+  sizeWord: string | null;
+} {
+  const raw = westernDigits(text);
+  const found = SIZES.find(([r]) => r.test(raw));
+  const sizeWord = found ? (raw.match(found[0])?.[0] ?? null) : null;
+  const words = tokens(raw)
+    .filter((w) => !SIZE_WORD.test(w) && !ADD_FILLER.has(w))
+    .slice(0, 4);
+  return { words, size: found ? found[1] : [], sizeWord };
+}
+
+// Words around "add X" that are not part of X.
+const ADD_FILLER = new Set(
+  'زود زوّد زودلي زوده ضيف ضيفلي ضيفه حط حطلي حطه هات هاتلي كمان واحد واحدة طبق add plus also'.split(
+    ' ',
+  ),
+);

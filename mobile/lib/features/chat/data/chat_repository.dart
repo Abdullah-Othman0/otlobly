@@ -16,6 +16,9 @@ class ZoResponse {
   final OrderSummary? order;
   final String? prompt;
 
+  /// The chat's name from the server, when it has one for this turn.
+  final String? title;
+
   const ZoResponse({
     required this.message,
     this.type = MessageType.text,
@@ -23,6 +26,7 @@ class ZoResponse {
     this.food,
     this.order,
     this.prompt,
+    this.title,
   });
 }
 
@@ -63,6 +67,7 @@ class ChatRepository {
           food: remote.food,
           order: remote.order,
           prompt: remote.prompt,
+          title: remote.title,
         );
       }
     } catch (_) {

@@ -348,8 +348,16 @@ class ChatCubit extends Cubit<ChatState> {
     );
 
     final step = _stepFrom(response.phase);
+    final current = state.activeSession;
+    final title = response.title?.trim();
+    // The server names the chat after the order or what they're after; the
+    // first message is only a placeholder until then.
+    final named = current != null && title != null && title.isNotEmpty && title != current.title
+        ? ChatSession(id: current.id, title: title, messages: current.messages)
+        : current;
     emit(
       state.copyWith(
+        activeSession: named,
         messages: [...state.messages, assistantMessage],
         isLoading: false,
         // The agent may talk without re-sending the card it is talking about,

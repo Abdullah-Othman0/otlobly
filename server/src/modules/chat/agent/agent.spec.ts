@@ -606,6 +606,7 @@ describe('mood: ask first, then listen', () => {
     exclude?: string[];
     avoid?: string[];
     maxPrice?: number | null;
+    maxTotal?: number | null;
   };
   const calls: Opts[] = [];
   const hit = (c: Candidate, w: string) =>
@@ -618,6 +619,7 @@ describe('mood: ask first, then listen', () => {
           .filter((c) => !(opts.exclude ?? []).includes(c.menu_item_id))
           .filter((c) => !(opts.avoid ?? []).some((w) => hit(c, w)))
           .filter((c) => opts.maxPrice == null || c.price <= opts.maxPrice)
+          .filter((c) => opts.maxTotal == null || c.price <= opts.maxTotal)
           .filter(
             (c) =>
               !(opts.terms ?? []).length ||
@@ -760,7 +762,7 @@ describe('mood: ask first, then listen', () => {
       state: { ...initialState(), mood_asked: true },
       args: { query: 'حاجة تقيلة في حدود ٢٠٠ جنيه' },
     });
-    expect(calls[0].maxPrice).toBe(200);
+    expect(calls[0].maxTotal).toBe(200);
     expect(result.state.max_price).toBe(200);
     // Mixed Grill is 600, so the cap wins over "heavy".
     expect(result.view.food?.name).not.toBe('Mixed Grill');
@@ -797,6 +799,7 @@ describe('what a first real chat ran into', () => {
     exclude?: string[];
     avoid?: string[];
     maxPrice?: number | null;
+    maxTotal?: number | null;
   };
   const calls: Opts[] = [];
   const hit = (c: Candidate, w: string) =>
@@ -809,6 +812,7 @@ describe('what a first real chat ran into', () => {
           .filter((c) => !(opts.exclude ?? []).includes(c.menu_item_id))
           .filter((c) => !(opts.avoid ?? []).some((w) => hit(c, w)))
           .filter((c) => opts.maxPrice == null || c.price <= opts.maxPrice)
+          .filter((c) => opts.maxTotal == null || c.price <= opts.maxTotal)
           .filter(
             (c) =>
               !(opts.terms ?? []).length ||
@@ -900,11 +904,11 @@ describe('what a first real chat ran into', () => {
     expect(result.view.food?.name).toBe('Penne Arrabbiata');
   });
 
-  it('"أرخص" looks below the dish on screen', async () => {
+  it('"أرخص" looks below the dish on screen, within the same ask', async () => {
     const italian = await actions.execute('SEARCH_FOOD', {
       userId: 'u1',
       state: { ...initialState(), mood_asked: true },
-      args: { query: 'pizza' },
+      args: { query: 'italian' },
     });
     expect(italian.view.food?.price).toBe(180);
     const result = await actions.execute('SEARCH_FOOD', {
@@ -912,8 +916,17 @@ describe('what a first real chat ran into', () => {
       state: italian.state,
       args: { query: 'في حاجة أرخص؟' },
     });
-    expect(result.view.food?.price).toBeLessThan(180);
+    expect(result.view.food?.name).toBe('Penne Arrabbiata');
     expect(calls.at(-1)?.avoid).toContain('dessert');
+    // Nothing Italian is cheaper than the penne: say so, no Kofta.
+    const last = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: result.state,
+      args: { query: 'أرخص' },
+    });
+    expect(last.note).toBe('no_cheaper');
+    expect(last.view.food?.name).toBe('Penne Arrabbiata');
+    expect(last.state.max_price).toBeNull();
   });
 
   it.each([

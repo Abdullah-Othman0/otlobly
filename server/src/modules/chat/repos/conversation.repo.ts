@@ -35,6 +35,15 @@ export class ConversationRepo {
     );
   }
 
+  /** Names the chat after what it is about; a no-op when unchanged. */
+  async setTitle(sessionId: string, title: string): Promise<void> {
+    await this.db.query(
+      `update public.chat_sessions set title = $2
+       where id = $1 and title is distinct from $2`,
+      [sessionId, title],
+    );
+  }
+
   async ensureUser(userId: string, email?: string): Promise<void> {
     await this.db.query(
       `insert into public.users (id, email)

@@ -56,6 +56,16 @@ const MATCHES = `(
   or exists (select 1 from unnest(r.tags) t where t ilike '%' || w || '%')
 )`;
 
+// A dish asked for by name: the word is in its name or its tags, not merely
+// in a description that mentions it.
+// A named word must start a word of the dish's name ("فتة" is not "كفتة"),
+// with an optional ال/و/ب in front; tags match from their start.
+const NAMED = `(
+  (' ' || r.name) ~* ('\\s' || w)
+  or (' ' || coalesce(r.name_ar, '')) ~* ('\\s(ال|و|ب|بال)?' || w)
+  or exists (select 1 from unnest(r.tags) t where t ilike w || '%')
+)`;
+
 @Injectable()
 export class CatalogRepo {
   constructor(private readonly db: DbService) {}
@@ -76,6 +86,8 @@ export class CatalogRepo {
       avoid?: string[];
       /** Most a single dish may cost. */
       maxPrice?: number | null;
+      /** Their budget: the dish plus its kitchen's delivery fee. */
+      maxTotal?: number | null;
       lang?: Lang;
     } = {},
   ): Promise<Candidate[]> {
@@ -83,12 +95,13 @@ export class CatalogRepo {
     const exclude = opts.exclude ?? [];
     const avoid = opts.avoid ?? [];
     const maxPrice = opts.maxPrice ?? null;
+    const maxTotal = opts.maxTotal ?? null;
     // The ranker applies its limit internally, so filtering its output would
     // starve the result. A named search must see every reachable dish — a
     // cheap side outside the top 50 is still what "tahini salad" means.
     // ponytail: 500 covers a pilot neighbourhood; page it if a zone outgrows it
     const fetch =
-      terms.length || avoid.length || maxPrice !== null
+      terms.length || avoid.length || maxPrice !== null || maxTotal !== null
         ? 500
         : exclude.length
           ? Math.max(limit * 5, 50)
@@ -106,35 +119,54 @@ export class CatalogRepo {
          and not exists (
                 select 1 from unnest($6::text[]) w where ${MATCHES})
          and ($7::numeric is null or r.price <= $7::numeric)
+         and ($8::numeric is null
+              or r.price + coalesce(r.delivery_fee, 0) <= $8::numeric)
        order by (select count(*) from unnest($3::text[]) w
                  where r.name ilike '%' || w || '%'
                     or coalesce(r.name_ar, '') ilike '%' || w || '%') desc,
                 r.final_score desc
        limit $5`,
-      [userId, fetch, terms, exclude, limit, avoid, maxPrice],
+      [userId, fetch, terms, exclude, limit, avoid, maxPrice, maxTotal],
     );
     return res.rows.map((r) => toCandidate(r, opts.lang));
   }
 
   /** Same reachability rules as rank(): a named dish from a closed or
-   *  out-of-range kitchen is not found. */
+   *  out-of-range kitchen is not found. Every word must be in the dish;
+   *  the open order's kitchen and the size they asked for come first. */
   async findByName(
     userId: string,
-    name: string,
-    lang?: Lang,
+    words: string[],
+    opts: { lang?: Lang; restaurantId?: string | null; size?: string[] } = {},
   ): Promise<Candidate | null> {
+    // Letters only (they go into a regex), and "الكشري" looks for "كشري".
+    words = words
+      .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
+      .map((w) => (w.length > 4 ? w.replace(/^(?:بال|ال)/, '') : w))
+      .filter(Boolean);
+    if (!words.length) return null;
     const res = await this.db.query<RankRow>(
       `select r.*, rr.name_ar as restaurant_name_ar, mi.description_ar
        from public.rank_menu_items($1, 500) r
        left join public.restaurants rr on rr.id = r.restaurant_id
-       left join public.menu_items mi on mi.id = r.menu_item_id,
-       (select $2::text as w) q
-       where ${MATCHES}
-       order by length(r.name), r.final_score desc
+       left join public.menu_items mi on mi.id = r.menu_item_id
+       where not exists (
+               select 1 from unnest($2::text[]) w where not ${NAMED})
+       order by (r.restaurant_id = $3::uuid) desc nulls last,
+                -- "حمص" is the hummus, not the hummus fatta
+                (coalesce(r.name_ar, '') ~* ('^(ال)?' || $2[1])
+                 or r.name ~* ('^' || $2[1])) desc,
+                (select count(*) from unnest($4::text[]) w
+                 where r.name ilike '%' || w || '%'
+                    or coalesce(r.name_ar, '') ilike '%' || w || '%') desc,
+                (select count(*) from unnest($2::text[]) w
+                 where r.name ilike '%' || w || '%'
+                    or coalesce(r.name_ar, '') ilike '%' || w || '%') desc,
+                length(r.name), r.final_score desc
        limit 1`,
-      [userId, name],
+      [userId, words, opts.restaurantId ?? null, opts.size ?? []],
     );
-    return res.rows[0] ? toCandidate(res.rows[0], lang) : null;
+    return res.rows[0] ? toCandidate(res.rows[0], opts.lang) : null;
   }
 
   /** Current menu truth for the cart lines — the cart's own prices are

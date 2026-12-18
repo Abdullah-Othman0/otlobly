@@ -8,7 +8,15 @@ import {
   DeciderService,
 } from './agent/decider.service';
 import { NarratorService } from './agent/narrator.service';
-import { Action, FoodView, OrderView, Phase, ViewType } from './agent/state';
+import { cuisineLabel, readMood } from './agent/mood';
+import {
+  Action,
+  ConversationState,
+  FoodView,
+  OrderView,
+  Phase,
+  ViewType,
+} from './agent/state';
 import { ConversationRepo } from './repos/conversation.repo';
 
 interface SendArgs {
@@ -39,6 +47,8 @@ export interface SendMessageResult {
   order: OrderView | null;
   /** The app must collect something (delivery pin, phone) before going on. */
   prompt: Prompt | null;
+  /** The chat's name after this turn, when there is one to give. */
+  title: string | null;
   /** Kept for the pre-agent mobile build; same shape as before. */
   candidates: CandidateResult[];
   log_ids: string[];
@@ -97,9 +107,14 @@ export class ChatService {
           lang: args.lang,
           budget: result.state.max_price,
           opensAt: result.opensAt,
+          detail: result.detail,
         });
 
     await this.conversation.saveState(sessionId, result.state);
+    const title = silent
+      ? null
+      : chatTitle(result.state, args.lang ?? langOf(content));
+    if (title) await this.conversation.setTitle(sessionId, title);
     if (!silent) {
       await this.conversation.appendMessage({
         userId,
@@ -128,6 +143,7 @@ export class ChatService {
       food: result.view.food,
       order: result.view.order,
       prompt: result.prompt ?? null,
+      title,
       candidates: result.state.candidates.slice(0, 3).map((c) => ({
         id: c.menu_item_id,
         name: c.name,
@@ -171,4 +187,49 @@ export class ChatService {
     if (order) return { order, ...extra };
     return prompt ? extra : null;
   }
+}
+
+const langOf = (text: string): 'ar' | 'en' =>
+  /[\u0600-\u06FF]/.test(text) ? 'ar' : 'en';
+
+const clip = (s: string, n = 40): string =>
+  s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`;
+
+/**
+ * A short name for the chat: the order once there is one ("فتة حمص وكشري
+ * من شام 24"), else what they are looking for ("أكل سوري في حدود 200").
+ * Null keeps the current title.
+ */
+export function chatTitle(
+  state: ConversationState,
+  lang: 'ar' | 'en',
+): string | null {
+  const ar = lang === 'ar';
+  // A placed order keeps the name it had while it was being built.
+  if (state.order_id) return null;
+  if (state.cart.length) {
+    const [first, second] = state.cart.map((l) => l.name);
+    const more = state.cart.length - 2;
+    const dishes = second
+      ? ar
+        ? `${first} و${second}${more > 0 ? ` و${more} كمان` : ''}`
+        : `${first} & ${second}${more > 0 ? ` +${more}` : ''}`
+      : first;
+    const kitchen = state.quote?.restaurant_name;
+    const where = kitchen ? (ar ? ` من ${kitchen}` : ` from ${kitchen}`) : '';
+    return clip(`${ar ? 'طلب ' : ''}${dishes}${where}`, 48);
+  }
+  if (!state.query) return null;
+  const mood = readMood(state.query);
+  const label = [
+    cuisineLabel(state.query, ar),
+    ...mood.food.slice(0, 2),
+  ].filter(Boolean);
+  if (!label.length) return null;
+  const budget = state.max_price
+    ? ar
+      ? ` في حدود ${state.max_price}`
+      : ` under ${state.max_price}`
+    : '';
+  return clip(`${label.join(' ')}${budget}`);
 }
