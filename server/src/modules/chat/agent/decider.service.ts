@@ -22,6 +22,8 @@ export interface DecisionArgs {
   confirm?: boolean;
   /** No to it: keep the order as it was. */
   decline?: boolean;
+  /** "لا خلاص" with nothing in the order. */
+  done?: boolean;
 }
 
 export interface Decision {
@@ -92,6 +94,9 @@ const DEFER =
   /(^|\s)(not yet|later|wait|hold on|in a minute)(\s|$)|لسه|لسة|مش دلوقتي|استنى|بعدين/i;
 const REMOVE = /(^|\s)(remove|delete|take off|drop)(\s|$)|شيل|احذف|امسح/i;
 
+const REMOVE_WORDS =
+  /\b(remove|delete|take off|drop|the|from|my order|please)\b|شيلها|شيله|شيلي|شيل|احذف|امسح|من الطلب|من الأوردر|لو سمحت|خالص/gi;
+
 const TAG_WORDS = [
   'spicy',
   'vegetarian',
@@ -161,6 +166,21 @@ export class DeciderService {
       return {
         action: 'REVIEW_ORDER',
         args: {},
+        preferences: { tags: [], memory: [] },
+        source: 'rules',
+      };
+    }
+    // The same words with nothing in the order: they want nothing now. A bare
+    // "لا" to a dish on screen is "not this one", so it needs "خلاص".
+    if (
+      !input.state.cart.length &&
+      said &&
+      DONE_ADDING.test(said) &&
+      (!input.state.candidates.length || ALL_DONE.test(said))
+    ) {
+      return {
+        action: 'NO_ACTION',
+        args: { done: true },
         preferences: { tags: [], memory: [] },
         source: 'rules',
       };
@@ -314,7 +334,11 @@ export class DeciderService {
     if (viewing && !drafting && mood.avoid.length) {
       return decide('SEARCH_FOOD', { query: text });
     }
-    if (REMOVE.test(text) && drafting) return decide('REMOVE_ITEM');
+    if (REMOVE.test(text) && drafting) {
+      // "شيل البيبسي" names the line; a bare "شيله" means the last one.
+      const named = text.replace(REMOVE_WORDS, ' ').replace(/\s+/g, ' ').trim();
+      return decide('REMOVE_ITEM', named.length > 1 ? { item: named } : {});
+    }
     if (DETAILS.test(text) && viewing) return decide('SHOW_DETAILS');
     if (REVIEW.test(text) && drafting) return decide('REVIEW_ORDER');
     // "الطلب" with nothing in the order: say it's empty, don't search for a
@@ -474,6 +498,8 @@ export function pendingAnswer(
 
 const DONE_ADDING =
   /^(لا|لأ|لاء|no|nope)?[\s،,]*(خلاص|كده|كفاية|بس|that's it|thats it|done|nothing else)?[\s،,]*(كده|كفايه|كفاية|بس)?[.!؟?]*$/i;
+
+const ALL_DONE = /خلاص|كفاي|done|that'?s it|nothing else/i;
 
 const ADD_VERB =
   /^\s*(?:و\s*)?(?:زود|زوّد|زودلي|ضيف|ضيفلي|ضيّف|حط|حطلي|هات|هاتلي|add)\s+(.+)$/i;

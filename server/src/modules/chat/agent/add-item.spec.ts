@@ -269,3 +269,75 @@ describe('chat titles', () => {
     expect(chatTitle(initialState(), 'ar')).toBeNull();
   });
 });
+
+/** Fatta on screen, nothing ordered yet. */
+const viewingFatta = (): ConversationState => ({
+  ...initialState(),
+  phase: 'VIEWING_RECOMMENDATION',
+  candidates: [fatta],
+  cursor: 0,
+});
+
+describe('adding with nothing ordered yet', () => {
+  it('puts the dish on screen in with a side from its kitchen', async () => {
+    const r = await actions.execute('ADD_ITEM', {
+      userId: 'u',
+      state: viewingFatta(),
+      args: { item: 'حمص' },
+    });
+    expect(r.state.cart.map((l) => l.menu_item_id)).toEqual(['fatta', 'hum']);
+    expect(r.detail?.alsoAdded).toBe(fatta.name);
+  });
+
+  it('adds only the named dish when it is from another kitchen', async () => {
+    const r = await actions.execute('ADD_ITEM', {
+      userId: 'u',
+      state: viewingFatta(),
+      args: { item: 'كشري' },
+    });
+    expect(r.state.cart.map((l) => l.menu_item_id)).toEqual(['kosh']);
+  });
+});
+
+describe('done with nothing ordered', () => {
+  const said = (message: string, state: ConversationState) =>
+    decider.decide({ message, state, history: [], lang: 'ar' } as never);
+
+  it('"لا خلاص" with an empty order ends politely, no search', async () => {
+    const d = await said('لا خلاص', initialState());
+    expect(d.action).toBe('NO_ACTION');
+    expect(d.args.done).toBe(true);
+  });
+
+  it('a bare "لا" to a dish on screen is not "done"', async () => {
+    const d = await said('لا', viewingFatta());
+    expect(d.args.done).toBeUndefined();
+  });
+});
+
+describe('taking a dish out', () => {
+  it('never takes out a dish they did not name', async () => {
+    const r = await actions.execute('REMOVE_ITEM', {
+      userId: 'u',
+      state: withFatta(),
+      args: { item: 'البيبسي' },
+    });
+    expect(r.note).toBe('not_in_order');
+    expect(r.state.cart).toHaveLength(1);
+  });
+
+  it('takes out the named dish and says which', async () => {
+    const two = await actions.execute('ADD_ITEM', {
+      userId: 'u',
+      state: withFatta(),
+      args: { item: 'حمص' },
+    });
+    const r = await actions.execute('REMOVE_ITEM', {
+      userId: 'u',
+      state: two.state,
+      args: { item: 'الحمص' },
+    });
+    expect(r.state.cart.map((l) => l.menu_item_id)).toEqual(['fatta']);
+    expect(r.detail?.item).toBe('حمص');
+  });
+});
