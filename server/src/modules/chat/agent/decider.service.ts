@@ -24,6 +24,8 @@ export interface DecisionArgs {
   decline?: boolean;
   /** "لا خلاص" with nothing in the order. */
   done?: boolean;
+  /** "احنا 4" with an order open: qty is how many are eating. */
+  group?: boolean;
 }
 
 export interface Decision {
@@ -181,6 +183,16 @@ export class DeciderService {
       return {
         action: 'NO_ACTION',
         args: { done: true },
+        preferences: { tags: [], memory: [] },
+        source: 'rules',
+      };
+    }
+    // "احنا 4" with an order open: ask about the quantity, never search.
+    const group = input.state.cart.length ? readGroup(said) : null;
+    if (group) {
+      return {
+        action: 'NO_ACTION',
+        args: { qty: group, group: true },
         preferences: { tags: [], memory: [] },
         source: 'rules',
       };
@@ -510,11 +522,32 @@ export function readAdd(text: string): { item: string; qty?: number } | null {
   if (!m) return null;
   const rest = m[1].replace(/[.!؟?]+$/, '').trim();
   const { words } = dishRequest(rest);
-  if (!words.length) return null;
   const n = rest
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .split(/\s+/)
     .map((w) => (/^\d{1,2}$/.test(w) ? Number(w) : NUMBER_WORDS[w]))
     .find((v) => v !== undefined && v >= 1 && v <= 20);
+  // "add it", "زود ده", "زود 2": the dish on screen.
+  if (!words.length || IT.test(rest)) {
+    return IT.test(rest) || n
+      ? n
+        ? { item: '', qty: n }
+        : { item: '' }
+      : null;
+  }
   return n ? { item: rest, qty: n } : { item: rest };
+}
+
+const IT = /^(it|this|that|this one|that one|ده|دا|دي|دى|ديه|واحد|منه)$/i;
+
+/** "احنا 4", "we are 3": how many are eating, with an order open. */
+export function readGroup(text: string): number | null {
+  const m =
+    /(?:احنا|إحنا|we are|we're)\s+(\S+)\s*(?:أشخاص|اشخاص|أفراد|افراد|نفر|people|of us)?/i.exec(
+      text.trim(),
+    );
+  if (!m) return null;
+  const raw = m[1].replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  const n = /^\d{1,2}$/.test(raw) ? Number(raw) : NUMBER_WORDS[raw];
+  return n && n >= 2 && n <= 20 ? n : null;
 }
