@@ -170,4 +170,78 @@ describe('LlmService fallback', () => {
       expect(bodies[1].reasoning).toBeUndefined();
     });
   });
+
+  describe('Gemini between OpenRouter and Groq', () => {
+    const gemini = {
+      apiKey: 'm',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      models: 'gemini-3.5-flash-lite,gemini-3.8-flash',
+    };
+    const groq = {
+      apiKey: 'g',
+      baseUrl: 'https://api.groq.com/openai/v1',
+      models: 'openai/gpt-oss-120b',
+    };
+
+    it('takes over when OpenRouter is out of free calls', async () => {
+      const llm = make({ gemini, groq }, [429, 429, 200]);
+      expect(await llm.text('s', 'u')).toBe('answer');
+      expect(tried).toEqual([
+        'a:free',
+        'openrouter/free',
+        'gemini-3.5-flash-lite',
+      ]);
+      expect(urls[2]).toBe(
+        'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+      );
+      expect(bodies[2]).toMatchObject({ reasoning_effort: 'low' });
+      expect(bodies[2].reasoning).toBeUndefined();
+    });
+
+    it('hands over to Groq when its key is bad', async () => {
+      const llm = make(
+        { gemini, groq, fallbackModels: 'none' },
+        [429, 401, 200],
+      );
+      expect(await llm.text('s', 'u')).toBe('answer');
+      expect(tried).toEqual([
+        'a:free',
+        'gemini-3.5-flash-lite',
+        'openai/gpt-oss-120b',
+      ]);
+    });
+
+    it('tries its second model when the first is busy', async () => {
+      const llm = make({ gemini, fallbackModels: 'none' }, [429, 429, 200]);
+      expect(await llm.text('s', 'u')).toBe('answer');
+      expect(tried).toEqual([
+        'a:free',
+        'gemini-3.5-flash-lite',
+        'gemini-3.8-flash',
+      ]);
+    });
+
+    it('is skipped cleanly without a key', async () => {
+      const llm = make(
+        { gemini: { ...gemini, apiKey: null }, groq, fallbackModels: 'none' },
+        [429, 200],
+      );
+      expect(await llm.text('s', 'u')).toBe('answer');
+      expect(tried).toEqual(['a:free', 'openai/gpt-oss-120b']);
+    });
+
+    it('accepts a base URL with a trailing slash', async () => {
+      const llm = make(
+        {
+          apiKey: null,
+          gemini: { ...gemini, baseUrl: `${gemini.baseUrl}/` },
+        },
+        [200],
+      );
+      expect(await llm.text('s', 'u')).toBe('answer');
+      expect(urls[0]).toBe(
+        'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+      );
+    });
+  });
 });

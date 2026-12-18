@@ -7,11 +7,11 @@ const OPENROUTER_FREE = 'openrouter/free';
 const COOL_DOWN_MS = 10 * 60_000;
 // Reasoning models spend max_tokens on thinking before they write, and come
 // back empty when it runs out. Free models behind openrouter/free often
-// reason, and Groq's gpt-oss models always do, so both get this much room on
-// top and low effort.
+// reason, and Gemini's and Groq's models always do, so all get this much room
+// on top and low effort.
 const REASONING_ROOM = 600;
 
-type Kind = 'openrouter' | 'groq' | 'other';
+type Kind = 'openrouter' | 'gemini' | 'groq' | 'other';
 
 interface Provider {
   name: string;
@@ -101,20 +101,25 @@ export class LlmService {
         models: this.primaryModels(kind),
       });
     }
-    const groqKey = this.config.get<string | null>('llm.groq.apiKey');
-    const groqModels = list(this.config.get<string>('llm.groq.models'));
-    if (groqKey && groqModels.length) {
-      out.push({
-        name: 'groq',
-        kind: 'groq',
-        base:
-          this.config.get<string>('llm.groq.baseUrl') ??
-          'https://api.groq.com/openai/v1',
-        apiKey: groqKey,
-        models: groqModels,
-      });
+    // Backups after OpenRouter, each left out until its key is set.
+    for (const [kind, base] of [
+      ['gemini', 'https://generativelanguage.googleapis.com/v1beta/openai'],
+      ['groq', 'https://api.groq.com/openai/v1'],
+    ] as const) {
+      const backup = this.backup(kind, base);
+      if (backup) out.push(backup);
     }
     return out;
+  }
+
+  private backup(kind: 'gemini' | 'groq', fallbackBase: string) {
+    const key = this.config.get<string | null>(`llm.${kind}.apiKey`);
+    const models = list(this.config.get<string>(`llm.${kind}.models`));
+    if (!key || !models.length) return null;
+    const base = (
+      this.config.get<string>(`llm.${kind}.baseUrl`) ?? fallbackBase
+    ).replace(/\/+$/, '');
+    return { name: kind, kind, base, apiKey: key, models } as Provider;
   }
 
   /** Model ids for the first provider, in the order to try them. */
@@ -259,7 +264,7 @@ export class LlmService {
     const reasoning =
       kind === 'openrouter'
         ? { reasoning: { effort: 'low', exclude: true } }
-        : kind === 'groq'
+        : kind === 'groq' || kind === 'gemini'
           ? { reasoning_effort: 'low' }
           : {};
     return {
