@@ -171,7 +171,7 @@ describe('LlmService fallback', () => {
     });
   });
 
-  describe('Gemini between OpenRouter and Groq', () => {
+  describe('Gemini Flash Lite first, then OpenRouter, then the rest', () => {
     const gemini = {
       apiKey: 'm',
       baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
@@ -183,56 +183,67 @@ describe('LlmService fallback', () => {
       models: 'openai/gpt-oss-120b',
     };
 
-    it('takes over when the named OpenRouter model is busy', async () => {
-      const llm = make({ gemini, groq }, [429, 200]);
+    it('asks Flash Lite first', async () => {
+      const llm = make({ gemini, groq }, [200]);
       expect(await llm.text('s', 'u')).toBe('answer');
-      expect(tried).toEqual(['a:free', 'gemini-3.5-flash-lite']);
-      expect(urls[1]).toBe(
+      expect(tried).toEqual(['gemini-3.5-flash-lite']);
+      expect(urls[0]).toBe(
         'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
       );
-      expect(bodies[1]).toMatchObject({ reasoning_effort: 'low' });
-      expect(bodies[1].reasoning).toBeUndefined();
+      expect(bodies[0]).toMatchObject({ reasoning_effort: 'low' });
+      expect(bodies[0].reasoning).toBeUndefined();
     });
 
-    it("tries OpenRouter's random free model only after Gemini", async () => {
-      const llm = make({ gemini, groq }, [429, 429, 429, 200]);
+    it('goes to the OpenRouter model when Flash Lite is busy', async () => {
+      const llm = make({ gemini, groq }, [429, 200]);
+      expect(await llm.text('s', 'u')).toBe('answer');
+      expect(tried).toEqual(['gemini-3.5-flash-lite', 'a:free']);
+      expect(urls[1]).toBe('https://openrouter.ai/api/v1/chat/completions');
+    });
+
+    it('then Gemini Flash, then the random free model, then Groq', async () => {
+      const llm = make({ gemini, groq }, [429, 429, 429, 429, 200]);
       expect(await llm.text('s', 'u')).toBe('answer');
       expect(tried).toEqual([
-        'a:free',
         'gemini-3.5-flash-lite',
+        'a:free',
         'gemini-3.8-flash',
         'openrouter/free',
+        'openai/gpt-oss-120b',
       ]);
-      expect(urls[3]).toBe('https://openrouter.ai/api/v1/chat/completions');
     });
 
-    it('goes to Gemini after an empty OpenRouter reply', async () => {
+    it('goes on after an empty Flash Lite reply', async () => {
       const llm = make({ gemini }, [204, 200]);
       expect(await llm.text('s', 'u')).toBe('answer');
-      expect(tried).toEqual(['a:free', 'gemini-3.5-flash-lite']);
+      expect(tried).toEqual(['gemini-3.5-flash-lite', 'a:free']);
+    });
+
+    it('skips a rate-limited Flash Lite on the next call', async () => {
+      const llm = make({ gemini, fallbackModels: 'none' }, [429, 200, 200]);
+      await llm.text('s', 'u');
+      await llm.text('s', 'u');
+      expect(tried).toEqual(['gemini-3.5-flash-lite', 'a:free', 'a:free']);
     });
 
     it('hands over to Groq when its key is bad', async () => {
       const llm = make(
         { gemini, groq, fallbackModels: 'none' },
-        [429, 401, 200],
+        [401, 429, 401, 200],
       );
       expect(await llm.text('s', 'u')).toBe('answer');
       expect(tried).toEqual([
-        'a:free',
         'gemini-3.5-flash-lite',
+        'a:free',
+        'gemini-3.8-flash',
         'openai/gpt-oss-120b',
       ]);
     });
 
-    it('tries its second model when the first is busy', async () => {
-      const llm = make({ gemini, fallbackModels: 'none' }, [429, 429, 200]);
+    it('tries both Gemini models in order when it is the only provider', async () => {
+      const llm = make({ apiKey: null, gemini }, [429, 200]);
       expect(await llm.text('s', 'u')).toBe('answer');
-      expect(tried).toEqual([
-        'a:free',
-        'gemini-3.5-flash-lite',
-        'gemini-3.8-flash',
-      ]);
+      expect(tried).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash']);
     });
 
     it('is skipped cleanly without a key', async () => {
