@@ -96,6 +96,7 @@ export class ChatService {
           note: result.note,
           lang: args.lang,
           budget: result.state.max_price,
+          opensAt: result.opensAt,
         });
 
     await this.conversation.saveState(sessionId, result.state);

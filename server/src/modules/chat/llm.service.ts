@@ -86,6 +86,11 @@ export class LlmService {
   private providers(): Provider[] {
     const out: Provider[] = [];
     const apiKey = this.config.get<string | null>('llm.apiKey');
+    const gemini = this.backup(
+      'gemini',
+      'https://generativelanguage.googleapis.com/v1beta/openai',
+    );
+    let freeRouter: Provider | null = null;
     if (apiKey) {
       const base =
         this.config.get<string>('llm.baseUrl') ??
@@ -93,22 +98,33 @@ export class LlmService {
       const kind: Kind = base.includes('openrouter.ai')
         ? 'openrouter'
         : 'other';
+      let models = this.primaryModels(kind);
+      // openrouter/free hands the prompt to whichever free model has room,
+      // often a small one that writes broken Arabic. With Gemini set, it goes
+      // after Gemini instead of before.
+      if (gemini && models.length > 1 && models.includes(OPENROUTER_FREE)) {
+        models = models.filter((m) => m !== OPENROUTER_FREE);
+        freeRouter = {
+          name: 'openrouter',
+          kind: 'openrouter',
+          base,
+          apiKey,
+          models: [OPENROUTER_FREE],
+        };
+      }
       out.push({
         name: kind === 'openrouter' ? 'openrouter' : 'primary',
         kind,
         base,
         apiKey,
-        models: this.primaryModels(kind),
+        models,
       });
     }
-    // Backups after OpenRouter, each left out until its key is set.
-    for (const [kind, base] of [
-      ['gemini', 'https://generativelanguage.googleapis.com/v1beta/openai'],
-      ['groq', 'https://api.groq.com/openai/v1'],
-    ] as const) {
-      const backup = this.backup(kind, base);
-      if (backup) out.push(backup);
-    }
+    // Backups, each left out until its key is set.
+    if (gemini) out.push(gemini);
+    if (freeRouter) out.push(freeRouter);
+    const groq = this.backup('groq', 'https://api.groq.com/openai/v1');
+    if (groq) out.push(groq);
     return out;
   }
 

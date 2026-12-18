@@ -60,6 +60,7 @@ const fakeDelivery = (
 ) =>
   ({
     coverage: () => Promise.resolve(over.coverage ?? 'ok'),
+    nextOpening: () => Promise.resolve('11:00'),
     quote: () =>
       Promise.resolve(
         over.quote === null ? null : { ...okQuote, ...over.quote },
@@ -481,7 +482,18 @@ describe('delivery rules', () => {
       },
     );
     expect(result.note).toBe('all_closed');
+    expect(result.opensAt).toBe('11:00');
     expect(result.view.food).toBeNull();
+  });
+
+  it('a vague message while every kitchen is closed says closed, not "what mood?"', async () => {
+    const result = await make(fakeDelivery({ coverage: 'all_closed' })).execute(
+      'ASK_CLARIFICATION',
+      { userId: 'u1', state: initialState(), args: {} },
+    );
+    expect(result.note).toBe('all_closed');
+    expect(result.opensAt).toBe('11:00');
+    expect(result.state.mood_asked).toBe(false);
   });
 
   it('will not add a dish from a kitchen that cannot reach the pin', async () => {

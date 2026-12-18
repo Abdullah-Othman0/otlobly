@@ -38,6 +38,8 @@ export interface ActionResult {
   note?: string;
   prompt?: Prompt;
   logIds?: string[];
+  /** With note all_closed: 'HH:MM' when the first kitchen opens. */
+  opensAt?: string | null;
 }
 
 type Handler = (ctx: ActionContext) => Promise<ActionResult>;
@@ -96,12 +98,15 @@ export class ActionsService {
     CANCEL_ORDER: (ctx) => this.cancelOrder(ctx),
     SAVE_PREFERENCE: (ctx) => this.acknowledge(ctx, 'saved'),
     // Vague with nothing on screen ("جعان"): ask about the mood once.
-    ASK_CLARIFICATION: (ctx) =>
-      ctx.state.candidates.length ||
-      ctx.state.cart.length ||
-      ctx.state.mood_asked
-        ? this.acknowledge(ctx)
-        : this.askMood(ctx),
+    ASK_CLARIFICATION: async (ctx) => {
+      if (ctx.state.candidates.length || ctx.state.cart.length) {
+        return this.acknowledge(ctx);
+      }
+      // Asking about their mood is pointless while nobody can deliver.
+      const stop = await this.coverageStop(ctx);
+      if (stop) return stop;
+      return ctx.state.mood_asked ? this.acknowledge(ctx) : this.askMood(ctx);
+    },
     NO_ACTION: (ctx) => this.acknowledge(ctx),
   };
 
@@ -271,6 +276,12 @@ export class ActionsService {
         note: 'need_location',
         prompt: 'delivery_details',
       };
+    }
+    if (coverage === 'all_closed') {
+      const opensAt = await this.delivery
+        .nextOpening(ctx.userId)
+        .catch(() => null);
+      return { state: ctx.state, view: textView, note: coverage, opensAt };
     }
     if (coverage !== 'ok') {
       return { state: ctx.state, view: textView, note: coverage };
