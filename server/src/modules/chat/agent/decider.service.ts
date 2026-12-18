@@ -273,6 +273,12 @@ export class DeciderService {
     if (REMOVE.test(text) && drafting) return decide('REMOVE_ITEM');
     if (DETAILS.test(text) && viewing) return decide('SHOW_DETAILS');
     if (REVIEW.test(text) && drafting) return decide('REVIEW_ORDER');
+    // "الطلب" with nothing in the order: say it's empty, don't search for a
+    // dish called "طلب".
+    if (REVIEW.test(text)) {
+      const rest = readMood(text.replace(REVIEW, ' '));
+      if (!rest.food.length && !rest.signal) return decide('REVIEW_ORDER');
+    }
     // "عايز اتنين" / "خليهم 3" / "كمان واحد" on an open order is a quantity,
     // not a search for a dish called "اتنين".
     if (drafting) {

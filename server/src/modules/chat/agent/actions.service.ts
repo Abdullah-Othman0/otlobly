@@ -169,6 +169,11 @@ export class ActionsService {
       return this.askMood(ctx);
     }
 
+    // "مش عايز برجر" while a burger waits in the order takes it out of the
+    // order too; the search below then shows something else.
+    const prior = this.dropRefused(ctx.state, mood.avoid);
+    const dropped = prior.cart.length < ctx.state.cart.length;
+
     // "مش عايز بيتزا" or "أرخص" right after "ايطالي" narrows that search; it
     // is not a new one. Without a food or cuisine of their own, the last
     // search's carries over.
@@ -240,7 +245,7 @@ export class ActionsService {
     ) {
       return {
         state: {
-          ...ctx.state,
+          ...prior,
           ...remembered,
           phase: 'IDLE',
           query,
@@ -262,7 +267,7 @@ export class ActionsService {
     if (!candidates.length) {
       return {
         state: {
-          ...ctx.state,
+          ...prior,
           ...remembered,
           phase: 'IDLE',
           candidates: [],
@@ -277,7 +282,7 @@ export class ActionsService {
       candidates.slice(0, 3),
     );
     const state: ConversationState = {
-      ...ctx.state,
+      ...prior,
       ...remembered,
       phase: 'VIEWING_RECOMMENDATION',
       query,
@@ -291,8 +296,31 @@ export class ActionsService {
       state,
       view: this.foodView(state),
       logIds,
-      note: noMatch ? 'no_match' : offers ? 'no_offers' : undefined,
+      note: noMatch
+        ? 'no_match'
+        : offers
+          ? 'no_offers'
+          : dropped
+            ? 'dropped'
+            : undefined,
     };
+  }
+
+  /** The order without the lines they just refused by name or kind. */
+  private dropRefused(
+    state: ConversationState,
+    refused: string[],
+  ): ConversationState {
+    if (!state.cart.length || !refused.length) return state;
+    const words = refused.map((w) => w.toLowerCase());
+    const cart = state.cart.filter((l) => {
+      const hay = `${l.name} ${l.category ?? ''}`.toLowerCase();
+      return !words.some((w) => w.length > 2 && hay.includes(w));
+    });
+    if (cart.length === state.cart.length) return state;
+    return cart.length
+      ? { ...state, cart }
+      : { ...state, cart: [], restaurant_id: null, quote: null };
   }
 
   /** One short question before the first dish; asked once per session. */

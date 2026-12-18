@@ -953,6 +953,37 @@ describe('what a first real chat ran into', () => {
     expect(result.view.order?.items).toHaveLength(1);
   });
 
+  it('"no kofta" while kofta waits in the order takes it out', async () => {
+    const d = decide('no kofta', drafting());
+    expect(d.action).toBe('SEARCH_FOOD');
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: drafting(),
+      args: { query: 'no kofta' },
+    });
+    expect(result.state.cart).toHaveLength(0);
+    expect(result.state.restaurant_id).toBeNull();
+    expect(result.note).toBe('dropped');
+    expect(result.view.food?.name).not.toBe('Kofta');
+  });
+
+  it.each(['الطلب', 'طلبي فين', 'my order'])(
+    '"%s" with an empty order is a review, not a search',
+    (message) => {
+      expect(decide(message, initialState()).action).toBe('REVIEW_ORDER');
+    },
+  );
+
+  it('refusing something else leaves the order alone', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: drafting(),
+      args: { query: 'no pizza' },
+    });
+    expect(result.state.cart).toHaveLength(1);
+    expect(result.note).not.toBe('dropped');
+  });
+
   it('"حلو" with a dish on screen asks what next', async () => {
     const result = await actions.execute('NO_ACTION', {
       userId: 'u1',
