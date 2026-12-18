@@ -27,6 +27,15 @@ export default () => ({
     // Second provider, tried when every model above is refused, down or
     // empty (OpenRouter's free tier stops for the day after 50 calls).
     // Unset key: no second provider.
+    // Google's OpenAI-compatible endpoint; free tier with a key from AI Studio.
+    gemini: {
+      apiKey: nullableString(process.env.GEMINI_API_KEY),
+      baseUrl:
+        process.env.GEMINI_BASE_URL ??
+        'https://generativelanguage.googleapis.com/v1beta/openai',
+      models:
+        process.env.GEMINI_MODELS ?? 'gemini-3.5-flash-lite,gemini-3.8-flash',
+    },
     groq: {
       apiKey: nullableString(process.env.GROQ_API_KEY),
       baseUrl: process.env.GROQ_BASE_URL ?? 'https://api.groq.com/openai/v1',
