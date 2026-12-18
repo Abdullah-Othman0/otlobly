@@ -71,6 +71,10 @@ const NOTE_FACTS: Record<string, string> = {
     'Their order is still waiting, and its card is attached. Give the total and ask in one line whether to place it or change something.',
   not_in_order:
     'They asked to remove a dish that is not in their order, so nothing was removed. Say so, naming it, and show what is in the order.',
+  group_hint:
+    'They said how many people are eating. Nothing changed in the order. Ask in one line whether to make the dish that many, or add something to share.',
+  updated:
+    'They changed a quantity and the Order line shows the new amounts. Say what changed in a few words and the new total, then ask to place it.',
   all_done:
     'They said they want nothing now. Reply in one short friendly line that you are here when they want to order. No dish, no question.',
   ack_viewing:
@@ -369,6 +373,16 @@ export class NarratorService {
             ? `بدأت طلب جديد من ${d.itemKitchen ?? 'المطعم التاني'}${d.dropped?.length ? ` وشلت ${d.dropped.join(' و')}` : ''}. `
             : `Started a fresh order from ${d.itemKitchen ?? 'the other kitchen'}${d.dropped?.length ? ` and took out ${d.dropped.join(', ')}` : ''}. `
           : '';
+      if (note === 'group_hint') {
+        return ar
+          ? `تحب أخلي ${d.item ?? 'الطبق'} ${d.qty ?? 2} عشان تكفيكم، ولا أزود حاجة للمشاركة؟ طلبك دلوقتي ${moneyAr(view.order.total)}.`
+          : `Want me to make ${d.item ?? 'it'} ${d.qty ?? 2}, or add something to share? Your order is ${money(view.order.total)} now.`;
+      }
+      if (note === 'updated' && d.item) {
+        return ar
+          ? `خليت ${d.item} ${d.qty ?? ''}. ده طلبك، الإجمالي ${moneyAr(view.order.total)}. أأكده؟`
+          : `Made it ${d.qty ?? ''} ${d.item}. Here's your order, ${money(view.order.total)} all in. Shall I place it?`;
+      }
       if (note === 'not_in_order') {
         return ar
           ? `${d.item ?? 'ده'} مش في طلبك، فمشلتش حاجة. ده طلبك، الإجمالي ${moneyAr(view.order.total)}.`

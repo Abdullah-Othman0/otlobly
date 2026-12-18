@@ -1,6 +1,11 @@
 import { ConfigService } from '@nestjs/config';
 import { ActionsService } from './actions.service';
-import { DeciderService, pendingAnswer, readAdd } from './decider.service';
+import {
+  DeciderService,
+  pendingAnswer,
+  readAdd,
+  readGroup,
+} from './decider.service';
 import { LlmService } from '../llm.service';
 import { CatalogRepo } from '../repos/catalog.repo';
 import { OrderRepo } from '../repos/order.repo';
@@ -339,5 +344,34 @@ describe('taking a dish out', () => {
     });
     expect(r.state.cart.map((l) => l.menu_item_id)).toEqual(['fatta']);
     expect(r.detail?.item).toBe('حمص');
+  });
+});
+
+describe('quantities and groups', () => {
+  it('"add it" and "زود ده" mean the dish on screen', () => {
+    expect(readAdd('add it')).toEqual({ item: '' });
+    expect(readAdd('زود ده')).toEqual({ item: '' });
+    expect(readAdd('زود 2')).toEqual({ item: '', qty: 2 });
+  });
+
+  it('reads how many are eating', () => {
+    expect(readGroup('احنا 4 أشخاص')).toBe(4);
+    expect(readGroup("we're three")).toBe(3);
+    expect(readGroup('عايز بيتزا')).toBeNull();
+  });
+
+  it('changes only the named line', async () => {
+    const two = await actions.execute('ADD_ITEM', {
+      userId: 'u',
+      state: withFatta(),
+      args: { item: 'حمص' },
+    });
+    const r = await actions.execute('UPDATE_ITEM', {
+      userId: 'u',
+      state: two.state,
+      args: { item: 'الحمص', qty: 3 },
+    });
+    expect(r.state.cart.map((l) => l.qty)).toEqual([1, 3]);
+    expect(r.detail).toMatchObject({ item: 'حمص', qty: 3 });
   });
 });

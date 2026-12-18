@@ -810,14 +810,25 @@ export class ActionsService {
         note: 'empty_cart',
       });
     }
-    const wanted = ctx.args.item?.toLowerCase();
+    const wanted = ctx.args.item ? dishRequest(ctx.args.item).words : [];
     const qty = Math.min(Math.max(ctx.args.qty ?? 1, 0), 20);
+    // The named dish, or the last one added; never every line at once.
+    const line = wanted.length
+      ? ctx.state.cart.find((l) => this.lineIs(l, wanted))
+      : ctx.state.cart[ctx.state.cart.length - 1];
+    if (!line) {
+      return Promise.resolve({
+        state: ctx.state,
+        view: this.orderView(ctx.state, 'draft'),
+        note: 'not_in_order',
+        detail: { item: ctx.args.item },
+      });
+    }
     const cart = ctx.state.cart
-      .map((l) =>
-        !wanted || l.name.toLowerCase().includes(wanted) ? { ...l, qty } : l,
-      )
+      .map((l) => (l.menu_item_id === line.menu_item_id ? { ...l, qty } : l))
       .filter((l) => l.qty > 0);
-    return Promise.resolve(this.afterCartEdit(ctx.state, cart, 'updated'));
+    const r = this.afterCartEdit(ctx.state, cart, 'updated');
+    return Promise.resolve({ ...r, detail: { item: line.name, qty } });
   }
 
   private afterCartEdit(
@@ -981,6 +992,16 @@ export class ActionsService {
         state: { ...ctx.state, candidates: [], pending: null },
         view: textView,
         note: 'all_done',
+      });
+    }
+    // "احنا 4" with an order open: ask whether to make it 4, show the order.
+    if (!note && ctx.args.group && ctx.state.cart.length) {
+      const last = ctx.state.cart[ctx.state.cart.length - 1];
+      return Promise.resolve({
+        state: ctx.state,
+        view: this.orderView(ctx.state, 'draft'),
+        note: 'group_hint',
+        detail: { item: last.name, qty: ctx.args.qty ?? 2 },
       });
     }
     if (!note && ctx.state.cart.length) {
