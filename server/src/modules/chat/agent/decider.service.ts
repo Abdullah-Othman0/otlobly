@@ -131,6 +131,19 @@ export class DeciderService {
         source: 'rules',
       };
     }
+    // A bare count on a one-dish order: no model needed, and none should
+    // read "اتنين" as a dish.
+    const qty = input.state.cart.length
+      ? readQuantity(input.message, input.state.cart)
+      : null;
+    if (qty !== null) {
+      return {
+        action: 'UPDATE_ITEM',
+        args: { qty },
+        preferences: { tags: [], memory: [] },
+        source: 'rules',
+      };
+    }
     if (this.llm.enabled) {
       const parsed = await this.llm.json(SYSTEM, this.userPrompt(input));
       const decision = parsed ? this.readDecision(parsed) : null;
@@ -260,6 +273,16 @@ export class DeciderService {
     if (REMOVE.test(text) && drafting) return decide('REMOVE_ITEM');
     if (DETAILS.test(text) && viewing) return decide('SHOW_DETAILS');
     if (REVIEW.test(text) && drafting) return decide('REVIEW_ORDER');
+    // "عايز اتنين" / "خليهم 3" / "كمان واحد" on an open order is a quantity,
+    // not a search for a dish called "اتنين".
+    if (drafting) {
+      const qty = readQuantity(text, state.cart);
+      if (qty !== null) return decide('UPDATE_ITEM', { qty });
+    }
+    if (viewing && !drafting) {
+      const qty = readQuantity(text, [{ qty: 0 }]);
+      if (qty !== null) return decide('ADD_ITEM', { qty });
+    }
     if (STRONG_CONFIRM.test(text)) {
       if (drafting) return decide('CONFIRM_ORDER');
       if (viewing) return decide('ADD_ITEM');
@@ -296,4 +319,74 @@ export class DeciderService {
     }
     return { tags, memory };
   }
+}
+
+const NUMBER_WORDS: Record<string, number> = {
+  واحد: 1,
+  واحدة: 1,
+  وحدة: 1,
+  one: 1,
+  اتنين: 2,
+  اثنين: 2,
+  إتنين: 2,
+  تنين: 2,
+  two: 2,
+  double: 2,
+  تلاتة: 3,
+  تلاته: 3,
+  ثلاثة: 3,
+  ثلاثه: 3,
+  three: 3,
+  اربعة: 4,
+  أربعة: 4,
+  اربعه: 4,
+  أربعه: 4,
+  four: 4,
+  خمسة: 5,
+  خمسه: 5,
+  five: 5,
+  ستة: 6,
+  سته: 6,
+  six: 6,
+};
+const MORE = /كمان|زيادة|زياده|تاني واحد|one more|another one|\+\s*1/i;
+// Filler around a quantity; anything else means the line is about more than
+// the count, so it is left to the other rules.
+const QTY_FILLER = new Set(
+  'عايز عاوز عايزين خلي خليه خليها خليهم خليهوم اجعله اجعلها خلّي يبقى يبقوا خليها نخليه نخليهم منه منها منهم بدل بدال من حتة حته طلب طلبات قطعة قطع اكتر أكتر بس make it make them i want want give me x of them please لو سمحت please'.split(
+    ' ',
+  ),
+);
+
+/** The new quantity for a one-line cart, or null when the text isn't one. */
+export function readQuantity(
+  text: string,
+  cart: { qty: number }[],
+): number | null {
+  const t = text
+    .toLowerCase()
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[.!؟?،,]/g, ' ')
+    .trim();
+  if (!t) return null;
+  const words = t.split(/\s+/);
+  if (cart.length === 1 && MORE.test(t)) {
+    const rest = t.replace(MORE, ' ').split(/\s+/).filter(Boolean);
+    if (rest.every((w) => QTY_FILLER.has(w) || NUMBER_WORDS[w] === 1)) {
+      return Math.min(cart[0].qty + 1, 20);
+    }
+  }
+  if (cart.length !== 1) return null;
+  let qty: number | null = null;
+  for (const w of words) {
+    const m = /^x?(\d{1,2})x?$/.exec(w);
+    const n = m ? Number(m[1]) : NUMBER_WORDS[w];
+    if (n !== undefined) {
+      if (qty !== null) return null;
+      qty = n;
+    } else if (!QTY_FILLER.has(w)) {
+      return null;
+    }
+  }
+  return qty !== null && qty >= 1 && qty <= 20 ? qty : null;
 }

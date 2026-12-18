@@ -18,6 +18,8 @@ export interface Mood {
   maxPrice: number | null;
   /** "اقترح انت", "anything": they handed the choice to us. */
   anything: boolean;
+  /** "أرخص", "cheaper": cheaper than the dish on screen. */
+  cheaper: boolean;
   /** They answered something about mood, budget or company. */
   signal: boolean;
 }
@@ -157,12 +159,50 @@ export const STOP_WORDS = new Set([
   'deals',
   'promo',
   'promos',
+  // Greetings and small words: "اهلا" or "اقترح عليا" names no dish.
+  'اهلا',
+  'أهلا',
+  'هلا',
+  'مرحبا',
+  'هاي',
+  'هالو',
+  'السلام',
+  'سلام',
+  'عليكم',
+  'ازيك',
+  'إزيك',
+  'ازيكم',
+  'صباح',
+  'مساء',
+  'الخير',
+  'النور',
+  'hello',
+  'hey',
+  'على',
+  'علي',
+  'عليا',
+  'عليه',
+  'ليا',
+  'لينا',
+  'عشان',
+  'علشان',
+  'mood',
+  'cheaper',
+  'cheap',
+  'ارخص',
+  'أرخص',
 ]);
+
+// "البيتزا" is "بيتزا" on the menu: the article goes before matching.
+const bare = (w: string): string =>
+  w.length >= 5 && w.startsWith('ال') ? w.slice(2) : w;
 
 const tokens = (text: string): string[] =>
   text
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => !STOP_WORDS.has(w))
+    .map(bare)
     .filter(
       (w) =>
         w.length > 2 &&
@@ -185,6 +225,7 @@ const GROUP =
 const ALONE = /لوحدي|alone|just me/i;
 const CHEAP =
   /رخيص|رخيصة|رخيصه|على قد|ع قد|اقتصادي|مفلس|cheap|budget|affordable/i;
+const CHEAPER = /أرخص|ارخص|ارخص شوية|cheaper|less expensive|lower price/i;
 const ANYTHING =
   /اي حاجة|أي حاجة|اي حاجه|أي حاجه|اقترح|انت اختار|إنت اختار|اختارلي|على ذوقك|مش فارقة|مش فارقه|anything|whatever|you pick|surprise me|up to you/i;
 
@@ -408,10 +449,11 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
   const maxPrice =
     Number.isFinite(named) && named >= (price ? 1 : MIN_BUDGET)
       ? named
-      : CHEAP.test(rest)
+      : CHEAP.test(rest) && !CHEAPER.test(rest)
         ? CHEAP_PRICE
         : null;
   const anything = ANYTHING.test(raw);
+  const cheaper = CHEAPER.test(rest);
   const finalAvoid = unique(avoid).filter((w) => !include.includes(w));
   return {
     food: unique(food).slice(0, 6),
@@ -420,7 +462,9 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
     avoid: finalAvoid,
     maxPrice,
     anything,
+    cheaper,
     signal:
+      cheaper ||
       include.length > 0 ||
       cuisine.length > 0 ||
       finalAvoid.length > 0 ||

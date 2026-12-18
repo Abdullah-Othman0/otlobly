@@ -783,3 +783,186 @@ describe('mood: ask first, then listen', () => {
     expect(result.view.food?.name).toBe('Salmon Roll');
   });
 });
+
+describe('what a first real chat ran into', () => {
+  const config = new ConfigService({ chat: { candidateLimit: 10 } });
+  const menu = [
+    { ...candidate('p', 'Margherita Pizza', 180), tags: ['pizza', 'italian'] },
+    { ...candidate('q', 'Penne Arrabbiata', 140), tags: ['pasta', 'italian'] },
+    { ...candidate('k', 'Kofta', 120), tags: ['grill'] },
+    { ...candidate('f', 'Family Platter', 650), tags: ['sharing', 'grill'] },
+  ];
+  type Opts = {
+    terms?: string[];
+    exclude?: string[];
+    avoid?: string[];
+    maxPrice?: number | null;
+  };
+  const calls: Opts[] = [];
+  const hit = (c: Candidate, w: string) =>
+    c.name.toLowerCase().includes(w) || c.tags.includes(w);
+  const catalog = {
+    rank: (_u: string, limit: number, opts: Opts = {}) => {
+      calls.push(opts);
+      return Promise.resolve(
+        menu
+          .filter((c) => !(opts.exclude ?? []).includes(c.menu_item_id))
+          .filter((c) => !(opts.avoid ?? []).some((w) => hit(c, w)))
+          .filter((c) => opts.maxPrice == null || c.price <= opts.maxPrice)
+          .filter(
+            (c) =>
+              !(opts.terms ?? []).length ||
+              (opts.terms ?? []).some((w) => hit(c, w)),
+          )
+          .slice(0, limit),
+      );
+    },
+    logRecommendations: () => Promise.resolve([]),
+    setOutcome: () => Promise.resolve(),
+  } as unknown as CatalogRepo;
+  const actions = new ActionsService(
+    config,
+    catalog,
+    {} as OrderRepo,
+    fakeDelivery(),
+  );
+  const decide = (message: string, state: ConversationState) =>
+    decider.rules({ message, state, history: [] });
+  const drafting = (qty = 1): ConversationState => ({
+    ...initialState(),
+    phase: 'BUILDING_ORDER',
+    mood_asked: true,
+    restaurant_id: 'r1',
+    quote: okQuote,
+    cart: [
+      {
+        menu_item_id: 'k',
+        name: 'Kofta',
+        price: 120,
+        qty,
+        image_url: '',
+        category: 'Mains',
+      },
+    ],
+  });
+
+  beforeEach(() => (calls.length = 0));
+
+  it.each(['اهلا', 'السلام عليكم', 'hello'])(
+    'answers "%s" with the mood question, not "not found"',
+    async (query) => {
+      const result = await actions.execute('SEARCH_FOOD', {
+        userId: 'u1',
+        state: initialState(),
+        args: { query },
+      });
+      expect(result.note).toBe('ask_mood');
+    },
+  );
+
+  it.each(['اقترح', 'اقترح عليا'])(
+    'asks the mood before suggesting on "%s"',
+    async (query) => {
+      const result = await actions.execute('SEARCH_FOOD', {
+        userId: 'u1',
+        state: initialState(),
+        args: { query },
+      });
+      expect(result.note).toBe('ask_mood');
+    },
+  );
+
+  it('keeps a family platter out of a first guess for one person', async () => {
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: { ...initialState(), mood_asked: true },
+      args: { query: 'انت اختار' },
+    });
+    expect(result.view.food?.name).not.toBe('Family Platter');
+  });
+
+  it('reads "خصومات على البيتزا" as offers plus pizza', () => {
+    const mood = readMood('عندكم خصومات على البيتزا؟');
+    expect(mood.food).toEqual(['بيتزا']);
+  });
+
+  it('"مش عايز بيتزا" after Italian keeps the Italian search', async () => {
+    const italian = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: { ...initialState(), mood_asked: true },
+      args: { query: 'ايطالي' },
+    });
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: italian.state,
+      args: { query: 'no pizza' },
+    });
+    expect(result.view.food?.name).toBe('Penne Arrabbiata');
+  });
+
+  it('"أرخص" looks below the dish on screen', async () => {
+    const italian = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: { ...initialState(), mood_asked: true },
+      args: { query: 'pizza' },
+    });
+    expect(italian.view.food?.price).toBe(180);
+    const result = await actions.execute('SEARCH_FOOD', {
+      userId: 'u1',
+      state: italian.state,
+      args: { query: 'في حاجة أرخص؟' },
+    });
+    expect(result.view.food?.price).toBeLessThan(180);
+    expect(calls.at(-1)?.avoid).toContain('dessert');
+  });
+
+  it.each([
+    ['عايز اتنين', 2],
+    ['خليهم 3', 3],
+    ['٤', 4],
+    ['كمان واحد', 2],
+    ['make it two', 2],
+  ])('"%s" on a one-dish order sets the count to %i', (message, qty) => {
+    const d = decide(message, drafting());
+    expect(d.action).toBe('UPDATE_ITEM');
+    expect(d.args.qty).toBe(qty);
+  });
+
+  it('a budget is not a quantity', () => {
+    expect(decide('معايا 200', drafting()).action).not.toBe('UPDATE_ITEM');
+  });
+
+  it('"اتنين" with a dish on screen adds two', () => {
+    const state: ConversationState = {
+      ...initialState(),
+      phase: 'VIEWING_RECOMMENDATION',
+      candidates: [menu[2]],
+    };
+    const d = decide('عايز اتنين', state);
+    expect(d.action).toBe('ADD_ITEM');
+    expect(d.args.qty).toBe(2);
+  });
+
+  it('"تمام" on an open order shows it again', async () => {
+    const result = await actions.execute('NO_ACTION', {
+      userId: 'u1',
+      state: drafting(2),
+      args: {},
+    });
+    expect(result.note).toBe('ack_draft');
+    expect(result.view.order?.items).toHaveLength(1);
+  });
+
+  it('"حلو" with a dish on screen asks what next', async () => {
+    const result = await actions.execute('NO_ACTION', {
+      userId: 'u1',
+      state: {
+        ...initialState(),
+        phase: 'VIEWING_RECOMMENDATION',
+        candidates: [menu[2]],
+      },
+      args: {},
+    });
+    expect(result.note).toBe('ack_viewing');
+  });
+});
