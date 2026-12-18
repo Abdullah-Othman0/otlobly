@@ -4,7 +4,13 @@ import { CatalogRepo } from '../repos/catalog.repo';
 import { DeliveryRepo } from '../repos/delivery.repo';
 import { OrderRepo } from '../repos/order.repo';
 import { DecisionArgs } from './decider.service';
-import { STOP_WORDS, asksOffers, readMood } from './mood';
+import {
+  STOP_WORDS,
+  asksOffers,
+  cuisineExclusions,
+  dishRequest,
+  readMood,
+} from './mood';
 import {
   Action,
   Candidate,
@@ -40,6 +46,27 @@ export interface ActionResult {
   logIds?: string[];
   /** With note all_closed: 'HH:MM' when the first kitchen opens. */
   opensAt?: string | null;
+  /** Names and numbers the reply needs for this note. */
+  detail?: NoteDetail;
+}
+
+/** What the narrator needs to explain an add that didn't simply happen. */
+export interface NoteDetail {
+  /** The dish they asked for, in their words or as found. */
+  item?: string;
+  /** Kitchen of that dish, and of the open order. */
+  itemKitchen?: string;
+  orderKitchen?: string;
+  /** Over budget: the new total, their budget and the difference. */
+  total?: number;
+  budget?: number;
+  over?: number;
+  /** The size they asked for and the dish that went in instead. */
+  sizeAsked?: string;
+  /** Dishes taken out when the order moved to another kitchen. */
+  dropped?: string[];
+  /** How many of the dish went in. */
+  qty?: number;
 }
 
 type Handler = (ctx: ActionContext) => Promise<ActionResult>;
@@ -120,8 +147,23 @@ export class ActionsService {
     private readonly delivery: DeliveryRepo,
   ) {}
 
-  execute(action: Action, ctx: ActionContext): Promise<ActionResult> {
-    return this.handlers[action](ctx);
+  async execute(action: Action, ctx: ActionContext): Promise<ActionResult> {
+    const pending = ctx.state.pending;
+    // A question about one dish ("هتعدي الميزانية، متأكد؟") holds for one
+    // turn: any other answer moves on and drops it.
+    const next =
+      pending && action !== 'ADD_ITEM'
+        ? { ...ctx, state: { ...ctx.state, pending: null } }
+        : ctx;
+    const result = await this.handlers[action](next);
+    if (ctx.args.decline && pending) {
+      return {
+        ...result,
+        note: 'declined_add',
+        detail: { item: pending.candidate.name },
+      };
+    }
+    return result;
   }
 
   private num(key: string, fallback: number): number {
@@ -164,7 +206,7 @@ export class ActionsService {
       ask &&
       !ctx.state.mood_asked &&
       !mood.food.length &&
-      (!mood.signal || onlyAnything)
+      (!mood.signal || onlyAnything || mood.hungryOnly)
     ) {
       return this.askMood(ctx);
     }
@@ -195,10 +237,11 @@ export class ActionsService {
     const shownPrice = currentCandidate(ctx.state)?.price ?? null;
     const cheaperThan =
       mood.cheaper && shownPrice !== null ? Math.floor(shownPrice) - 1 : null;
+    // Their budget is what they pay in all, delivery included; "أرخص" only
+    // caps the dish and is not a new budget.
+    const budget = mood.maxPrice ?? ctx.state.max_price;
     const maxPrice =
-      [mood.maxPrice ?? ctx.state.max_price, cheaperThan]
-        .filter((n): n is number => n !== null && n > 0)
-        .sort((a, b) => a - b)[0] ?? null;
+      cheaperThan !== null && cheaperThan > 0 ? cheaperThan : null;
 
     const terms = [
       ...mood.cuisine,
@@ -211,30 +254,52 @@ export class ActionsService {
     // A family platter is a poor first guess for one person who named
     // nothing; it stays findable by name or for a group.
     const solo =
-      !terms.length && !/sharing/.test(mood.include.join(' '))
+      !mood.food.length && !/sharing/.test(mood.include.join(' '))
         ? ['sharing']
         : [];
+    // "ايطالي" matches koshary through its pasta tag; the cuisine rules it out.
+    const notCuisine = cuisineExclusions(
+      `${ctx.args.query ?? ''} ${before ? (ctx.state.query ?? '') : ''}`,
+    ).filter((w) => !mood.food.includes(w));
     // "أرخص" after a main means a cheaper meal, not a dessert or a drink.
     const shownCategory = currentCandidate(ctx.state)?.category ?? '';
     const sameKind =
       cheaperThan !== null && !/dessert|drink|side/i.test(shownCategory)
         ? ['dessert', 'drink', 'sides']
         : [];
-    const filters = { avoid: [...avoid, ...solo, ...sameKind], maxPrice };
+    const filters = {
+      avoid: [...avoid, ...solo, ...sameKind, ...notCuisine],
+      maxPrice,
+      maxTotal: budget,
+    };
 
     const limit = this.num('chat.candidateLimit', 10);
     // Four tries, each one looser: what they asked for minus what they have
     // already seen → same words, repeats allowed → anything not seen → anything.
     // Refusals and budget hold on every try: a dish they said no to is worse
     // than "nothing fits".
+    // A budget first counts delivery too; if nothing fits that way, the dish
+    // alone may use it ("برجر تحت 150"), and adding it asks about the rest.
+    const dishOnly =
+      budget !== null
+        ? {
+            ...filters,
+            maxTotal: null,
+            maxPrice: Math.min(maxPrice ?? budget, budget),
+          }
+        : null;
     const matched =
       (await this.pick(ctx, limit, terms, ctx.state.shown, filters)) ??
-      (await this.pick(ctx, limit, terms, [], filters));
+      (await this.pick(ctx, limit, terms, [], filters)) ??
+      (dishOnly && terms.length
+        ? ((await this.pick(ctx, limit, terms, ctx.state.shown, dishOnly)) ??
+          (await this.pick(ctx, limit, terms, [], dishOnly)))
+        : null);
     const remembered = {
       mood_asked: true,
       awaiting_mood: false,
       avoid,
-      max_price: maxPrice,
+      max_price: budget,
     };
     // They named a dish or a cuisine and nothing nearby has it: say so and
     // ask, instead of offering mac & cheese to someone who asked for Syrian.
@@ -254,6 +319,16 @@ export class ActionsService {
         },
         view: textView,
         note: 'not_found',
+      };
+    }
+    // "أرخص" and nothing cheaper fits the same ask: keep the dish on screen
+    // and say it is the cheapest, instead of jumping to another cuisine.
+    const onScreen = currentCandidate(ctx.state);
+    if (!matched && cheaperThan !== null && onScreen) {
+      return {
+        state: { ...ctx.state, ...remembered },
+        view: this.foodView(ctx.state),
+        note: 'no_cheaper',
       };
     }
     const candidates =
@@ -337,9 +412,14 @@ export class ActionsService {
     limit: number,
     terms: string[],
     exclude: string[],
-    filters: { avoid: string[]; maxPrice: number | null } = {
+    filters: {
+      avoid: string[];
+      maxPrice: number | null;
+      maxTotal: number | null;
+    } = {
       avoid: ctx.state.avoid,
-      maxPrice: ctx.state.max_price,
+      maxPrice: null,
+      maxTotal: ctx.state.max_price,
     },
   ): Promise<Candidate[] | null> {
     const found = await this.catalog.rank(ctx.userId, limit, {
@@ -413,7 +493,7 @@ export class ActionsService {
       {
         exclude: [...known],
         avoid: ctx.state.avoid,
-        maxPrice: ctx.state.max_price,
+        maxTotal: ctx.state.max_price,
         lang: ctx.lang,
       },
     );
@@ -465,51 +545,180 @@ export class ActionsService {
   }
 
   private async addItem(ctx: ActionContext): Promise<ActionResult> {
-    const target = ctx.args.item
-      ? ((await this.catalog.findByName(ctx.userId, ctx.args.item, ctx.lang)) ??
-        currentCandidate(ctx.state))
-      : currentCandidate(ctx.state);
-    if (!target) {
-      return { state: ctx.state, view: textView, note: 'nothing_shown' };
+    const pending = ctx.state.pending;
+    const state: ConversationState = { ...ctx.state, pending: null };
+    // "أيوه" to "هتعدي الميزانية / ده من مطعم تاني، متأكد؟": add the dish we
+    // asked about, past the question that held it.
+    if (ctx.args.confirm && pending) {
+      return this.putInCart(ctx, state, pending.candidate, pending.qty, {
+        switchOk: true,
+        overBudgetOk: pending.reason === 'over_budget',
+      });
     }
 
+    const shown = currentCandidate(state);
+    const asked = ctx.args.item ? dishRequest(ctx.args.item) : null;
+    let target: Candidate | null = shown;
+    let sizeAsked: string | undefined;
+    // A dish named by the customer is that dish or nothing. Falling back to
+    // the card on screen added a second fatta to "زود كشري".
+    if (asked?.words.length && !(shown && this.isDish(shown, asked.words))) {
+      target = await this.catalog.findByName(ctx.userId, asked.words, {
+        lang: ctx.lang,
+        // The open order's kitchen, or else the kitchen of the dish on screen.
+        restaurantId: state.cart.length
+          ? state.restaurant_id
+          : (shown?.restaurant_id ?? null),
+        size: asked.size,
+      });
+      if (!target) {
+        return {
+          state,
+          view: state.cart.length ? this.orderView(state, 'draft') : textView,
+          note: 'item_not_found',
+          detail: { item: ctx.args.item },
+        };
+      }
+      if (
+        asked.sizeWord &&
+        !asked.size.some((w) =>
+          target!.name.toLowerCase().includes(w.toLowerCase()),
+        )
+      ) {
+        sizeAsked = asked.sizeWord;
+      }
+    }
+    if (!target) {
+      return { state, view: textView, note: 'nothing_shown' };
+    }
+    const qty = Math.min(Math.max(ctx.args.qty ?? 1, 1), 20);
+    // Tapping "add" again on the same card after we asked is the yes.
+    const again =
+      ctx.tapped && pending?.candidate.menu_item_id === target.menu_item_id;
+    return this.putInCart(ctx, state, target, qty, {
+      switchOk: Boolean(again && pending?.reason === 'other_kitchen'),
+      overBudgetOk: Boolean(again && pending?.reason === 'over_budget'),
+      sizeAsked,
+    });
+  }
+
+  /** Every word they named is in the dish shown. */
+  private isDish(c: Candidate, words: string[]): boolean {
+    const hay =
+      `${c.name} ${c.description} ${(c.tags ?? []).join(' ')}`.toLowerCase();
+    return words.every((w) => hay.includes(w.toLowerCase()));
+  }
+
+  private async putInCart(
+    ctx: ActionContext,
+    state: ConversationState,
+    target: Candidate,
+    qty: number,
+    opts: { switchOk: boolean; overBudgetOk: boolean; sizeAsked?: string },
+  ): Promise<ActionResult> {
     // A dish found by name, or a card left over from before the customer
     // moved their pin, may not be deliverable any more.
-    const quote = await this.delivery.quote(ctx.userId, target.restaurant_id);
-    const blocked = this.blocked(ctx.state, quote);
+    const quote = await this.delivery.quote(
+      ctx.userId,
+      target.restaurant_id,
+      ctx.lang ?? 'ar',
+    );
+    const blocked = this.blocked(state, quote);
     if (blocked) return blocked;
 
-    const qty = Math.min(Math.max(ctx.args.qty ?? 1, 1), 20);
-    // One order, one restaurant (orders.restaurant_id). Switching kitchens
-    // replaces the draft instead of silently mixing them.
-    const switched =
-      ctx.state.cart.length > 0 &&
-      ctx.state.restaurant_id !== null &&
-      ctx.state.restaurant_id !== target.restaurant_id;
-    const base = switched ? [] : ctx.state.cart;
-
+    // One order, one kitchen: that kitchen cooks and delivers it. A dish from
+    // another one is asked about first, never mixed in or swapped silently.
+    const otherKitchen =
+      state.cart.length > 0 &&
+      state.restaurant_id !== null &&
+      state.restaurant_id !== target.restaurant_id;
+    if (otherKitchen && !opts.switchOk) {
+      const asking: ConversationState = {
+        ...state,
+        phase: 'VIEWING_RECOMMENDATION',
+        candidates: [
+          target,
+          ...state.candidates.filter(
+            (c) => c.menu_item_id !== target.menu_item_id,
+          ),
+        ],
+        cursor: 0,
+        shown: this.mergeShown(state.shown, [target]),
+        pending: { candidate: target, qty, reason: 'other_kitchen' },
+      };
+      return {
+        state: asking,
+        view: this.foodView(asking),
+        note: 'other_kitchen',
+        detail: {
+          item: target.name,
+          itemKitchen: target.restaurant_name,
+          orderKitchen: state.quote?.restaurant_name ?? undefined,
+          sizeAsked: opts.sizeAsked,
+        },
+      };
+    }
+    const base = otherKitchen ? [] : state.cart;
     const existing = base.find((l) => l.menu_item_id === target.menu_item_id);
     const cart = existing
       ? base.map((l) =>
           l.menu_item_id === target.menu_item_id
-            ? { ...l, qty: l.qty + qty }
+            ? { ...l, qty: Math.min(l.qty + qty, 20) }
             : l,
         )
       : [...base, toCartLine(target, qty)];
-
-    await this.catalog.setOutcome(ctx.userId, target.menu_item_id, 'opened');
-
-    const state: ConversationState = {
-      ...ctx.state,
+    const next: ConversationState = {
+      ...state,
       phase: 'BUILDING_ORDER',
       cart,
       restaurant_id: target.restaurant_id,
       quote,
+      budget_waived: state.budget_waived || opts.overBudgetOk,
     };
+
+    // Going past the budget they gave is their call: say by how much and ask.
+    const budget = state.max_price;
+    const total = this.money(next).total;
+    if (budget && !next.budget_waived && total > budget) {
+      const held: ConversationState = {
+        ...state,
+        pending: { candidate: target, qty, reason: 'over_budget' },
+      };
+      return {
+        state: held,
+        view: state.cart.length
+          ? this.orderView(held, 'draft')
+          : this.foodView(held),
+        note: 'over_budget',
+        detail: {
+          item: target.name,
+          total,
+          budget,
+          over: Math.round((total - budget) * 100) / 100,
+        },
+      };
+    }
+
+    await this.catalog.setOutcome(ctx.userId, target.menu_item_id, 'opened');
     return {
-      state,
-      view: this.orderView(state, 'draft'),
-      note: switched ? 'switched_restaurant' : undefined,
+      state: next,
+      view: this.orderView(next, 'draft'),
+      note: otherKitchen
+        ? 'switched_restaurant'
+        : opts.sizeAsked
+          ? 'size_missing'
+          : undefined,
+      detail: {
+        item: target.name,
+        qty,
+        sizeAsked: opts.sizeAsked,
+        ...(otherKitchen
+          ? {
+              itemKitchen: target.restaurant_name,
+              dropped: state.cart.map((l) => l.name),
+            }
+          : {}),
+      },
     };
   }
 
@@ -608,6 +817,7 @@ export class ActionsService {
     const quote = await this.delivery.quote(
       ctx.userId,
       ctx.state.restaurant_id,
+      ctx.lang ?? 'ar',
     );
     const blocked = this.blocked(ctx.state, quote);
     if (blocked || !quote) return blocked ?? this.unreachable(ctx.state);

@@ -152,6 +152,7 @@ class SupabaseChatService {
       // messages already persisted by the server
       alreadySaved: true,
       prompt: data['prompt'] as String?,
+      title: data['title'] as String?,
     );
   }
 
@@ -511,6 +512,9 @@ class ZoRemoteResult {
   /// e.g. `delivery_details`: the app must collect something first.
   final String? prompt;
 
+  /// The chat's name after this turn (the order, or what they're after).
+  final String? title;
+
   const ZoRemoteResult({
     required this.message,
     this.type = MessageType.text,
@@ -519,5 +523,6 @@ class ZoRemoteResult {
     this.order,
     this.alreadySaved = false,
     this.prompt,
+    this.title,
   });
 }

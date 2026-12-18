@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { LlmService } from '../llm.service';
-import { asksOffers, namesCuisine, readMood } from './mood';
+import { asksOffers, dishRequest, namesCuisine, readMood } from './mood';
 import { ACTIONS, Action, ConversationState, currentCandidate } from './state';
 
 export interface Preference {
@@ -18,6 +18,10 @@ export interface DecisionArgs {
   query?: string;
   item?: string;
   qty?: number;
+  /** Yes to the dish we asked about (over budget, other kitchen). */
+  confirm?: boolean;
+  /** No to it: keep the order as it was. */
+  decline?: boolean;
 }
 
 export interface Decision {
@@ -128,6 +132,46 @@ export class DeciderService {
         action: 'SEARCH_FOOD',
         args: { query: input.message.trim() },
         preferences: this.rulePreferences(input.message),
+        source: 'rules',
+      };
+    }
+    // We asked "هتعدي الميزانية، متأكد؟" or "ده من مطعم تاني": the answer is
+    // read here, so a free model can't turn "زود الكشري" into a second fatta.
+    const answer = input.state.pending
+      ? pendingAnswer(input.message, input.state.pending.candidate.name)
+      : null;
+    if (answer) {
+      const drafting = input.state.cart.length > 0;
+      return {
+        action:
+          answer === 'yes'
+            ? 'ADD_ITEM'
+            : drafting
+              ? 'REVIEW_ORDER'
+              : 'NO_ACTION',
+        args: answer === 'yes' ? { confirm: true } : { decline: true },
+        preferences: { tags: [], memory: [] },
+        source: 'rules',
+      };
+    }
+    // "لا خلاص" / "خلاص كده" with an order open and nothing asked: they are
+    // done adding, so show the order, never search for "لا خلاص".
+    const said = input.message.trim();
+    if (input.state.cart.length && said && DONE_ADDING.test(said)) {
+      return {
+        action: 'REVIEW_ORDER',
+        args: {},
+        preferences: { tags: [], memory: [] },
+        source: 'rules',
+      };
+    }
+    // "زود كشري" / "ضيف بيبسي" names the dish to add; the rules read it.
+    const added = readAdd(input.message);
+    if (added && (input.state.cart.length || input.state.candidates.length)) {
+      return {
+        action: 'ADD_ITEM',
+        args: added,
+        preferences: { tags: [], memory: [] },
         source: 'rules',
       };
     }
@@ -355,7 +399,8 @@ const NUMBER_WORDS: Record<string, number> = {
   سته: 6,
   six: 6,
 };
-const MORE = /كمان|زيادة|زياده|تاني واحد|one more|another one|\+\s*1/i;
+const MORE =
+  /كمان|زيادة|زياده|زود|زوّد|زوده|تاني واحد|one more|another one|\+\s*1/i;
 // Filler around a quantity; anything else means the line is about more than
 // the count, so it is left to the other rules.
 const QTY_FILLER = new Set(
@@ -395,4 +440,55 @@ export function readQuantity(
     }
   }
   return qty !== null && qty >= 1 && qty <= 20 ? qty : null;
+}
+
+// "اه" / "متأكد" / "معايا حد" / "زوده": yes to the dish we asked about.
+const YES =
+  /(^|\s)(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|add it)(\s|$)|^\s*(اه|آه|أه|ايوه|أيوه|ايوة|أيوة|ايوا|أيوا|اوك|أوك|اوكي|يلا|ماشي|تمام|موافق|طيب)(\s|$|[.!؟?،,])|متأكد|متاكد|اكيد|أكيد|عادي|ملكش دعوة|مالكش دعوة|ملكش دعوه|معايا حد|معايا صاحبي|معايا صحابي|مع صاحبي|مع صحابي|مع حد|هناكل|اعتمد|زوده|زودها|ضيفه|ضيفها|حطه|حطها|خده|خدها|ابدأ|ابدا طلب|طلب جديد|start a new|new order/i;
+const NOPE =
+  /^\s*(لا|لأ|لاء|لاا+|no|nope|nah|خلاص|بلاش|مش لازم|سيبك|فكك|انسى|انسي)(\s|$|[.!؟?،,])|مش عايزه|مش عاوزه|خليه زي ما هو|سيبه زي ما هو|keep it|leave it/i;
+
+// Words that answer the question rather than name a dish.
+const ANSWER_WORD =
+  /^(اه|آه|أه|ايوه|أيوه|ايوة|أيوة|ايوا|أيوا|اوك|أوك|اوكي|يلا|ماشي|تمام|موافق|طيب|لا|لأ|لاء|خلاص|بلاش|متأكد|متاكد|اكيد|أكيد|عادي|ملكش|مالكش|دعوة|دعوه|معايا|حد|صاحبي|صحابي|مع|هناكل|انا|أنا|هاكل|yes|yeah|yep|sure|ok|okay|no|nope|nah)$/i;
+
+/** 'yes'/'no' to the dish we asked about, or null when they moved on. */
+export function pendingAnswer(
+  text: string,
+  pendingName: string,
+): 'yes' | 'no' | null {
+  const t = text.trim();
+  if (!t) return null;
+  // Naming another dish is a new ask, not an answer.
+  const named = dishRequest(t).words.filter((w) => !ANSWER_WORD.test(w));
+  const hay = pendingName.toLowerCase();
+  const namesPending =
+    named.length > 0 && named.every((w) => hay.includes(w.toLowerCase()));
+  const namesOther =
+    named.length > 0 && !namesPending && readMood(t).food.length > 0;
+  if (YES.test(t) && !namesOther) return 'yes';
+  if (namesPending && /زود|ضيف|حط|هات|add/i.test(t)) return 'yes';
+  if (NOPE.test(t) && !namesOther) return 'no';
+  return null;
+}
+
+const DONE_ADDING =
+  /^(لا|لأ|لاء|no|nope)?[\s،,]*(خلاص|كده|كفاية|بس|that's it|thats it|done|nothing else)?[\s،,]*(كده|كفايه|كفاية|بس)?[.!؟?]*$/i;
+
+const ADD_VERB =
+  /^\s*(?:و\s*)?(?:زود|زوّد|زودلي|ضيف|ضيفلي|ضيّف|حط|حطلي|هات|هاتلي|add)\s+(.+)$/i;
+
+/** "زود كشري ميديم" → item "كشري ميديم"; a bare count is left to quantity. */
+export function readAdd(text: string): { item: string; qty?: number } | null {
+  const m = ADD_VERB.exec(text.trim());
+  if (!m) return null;
+  const rest = m[1].replace(/[.!؟?]+$/, '').trim();
+  const { words } = dishRequest(rest);
+  if (!words.length) return null;
+  const n = rest
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .split(/\s+/)
+    .map((w) => (/^\d{1,2}$/.test(w) ? Number(w) : NUMBER_WORDS[w]))
+    .find((v) => v !== undefined && v >= 1 && v <= 20);
+  return n ? { item: rest, qty: n } : { item: rest };
 }

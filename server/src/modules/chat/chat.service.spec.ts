@@ -73,6 +73,7 @@ function harness(opts: {
       return Promise.resolve();
     },
     recentTurns: () => Promise.resolve([]),
+    setTitle: () => Promise.resolve(),
     appendMessage: () => {
       writes.push('chat_messages');
       return Promise.resolve();

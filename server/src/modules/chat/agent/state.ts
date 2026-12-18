@@ -83,6 +83,16 @@ export interface ConversationState {
   avoid: string[];
   /** Their budget per dish, once they named one. */
   max_price: number | null;
+  /** A dish we asked about before adding: over budget or another kitchen. */
+  pending: PendingAdd | null;
+  /** They said yes to going over budget; don't ask again this session. */
+  budget_waived: boolean;
+}
+
+export interface PendingAdd {
+  candidate: Candidate;
+  qty: number;
+  reason: 'over_budget' | 'other_kitchen';
 }
 
 export interface FoodView {
@@ -143,6 +153,8 @@ export const initialState = (): ConversationState => ({
   awaiting_mood: false,
   avoid: [],
   max_price: null,
+  pending: null,
+  budget_waived: false,
 });
 
 // jsonb round-trips as untyped JSON; a state written by an older build must not
@@ -168,7 +180,25 @@ export function parseState(raw: unknown): ConversationState {
     avoid: Array.isArray(r.avoid) ? r.avoid.map((v) => String(v)) : [],
     max_price:
       typeof r.max_price === 'number' && r.max_price > 0 ? r.max_price : null,
+    pending: parsePending(r.pending),
+    budget_waived: r.budget_waived === true,
   };
+}
+
+function parsePending(raw: unknown): PendingAdd | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Record<string, unknown>;
+  const c = p.candidate as Candidate | undefined;
+  if (!c || typeof c !== 'object' || typeof c.menu_item_id !== 'string') {
+    return null;
+  }
+  const reason =
+    p.reason === 'over_budget' || p.reason === 'other_kitchen'
+      ? p.reason
+      : null;
+  if (!reason) return null;
+  const qty = Math.min(Math.max(Math.floor(Number(p.qty)) || 1, 1), 20);
+  return { candidate: c, qty, reason };
 }
 
 export function currentCandidate(state: ConversationState): Candidate | null {
