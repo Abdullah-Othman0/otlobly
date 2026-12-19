@@ -94,6 +94,7 @@ export class ChatService {
       args: decision.args,
       tapped: decision.source === 'client',
       lang: args.lang,
+      message: content,
     });
 
     // A silent turn is a card edit: recompute and answer, say nothing.
@@ -108,6 +109,7 @@ export class ChatService {
           budget: result.state.max_price,
           opensAt: result.opensAt,
           detail: result.detail,
+          cartEmpty: result.state.cart.length === 0,
         });
 
     await this.conversation.saveState(sessionId, result.state);

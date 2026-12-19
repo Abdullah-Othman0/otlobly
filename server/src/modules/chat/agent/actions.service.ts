@@ -8,6 +8,7 @@ import {
   STOP_WORDS,
   asksOffers,
   cuisineExclusions,
+  cuisineLabel,
   dishRequest,
   readMood,
 } from './mood';
@@ -32,6 +33,8 @@ export interface ActionContext {
   tapped?: boolean;
   /** The app's language; picks dish and restaurant names. */
   lang?: 'ar' | 'en';
+  /** What they typed, when they typed it. */
+  message?: string;
 }
 
 /** Something the app must collect before the conversation can go on. */
@@ -69,6 +72,14 @@ export interface NoteDetail {
   dropped?: string[];
   /** How many of the dish went in. */
   qty?: number;
+  /** How many are eating. */
+  people?: number;
+  /** A size swap: the dish that went in instead of `item`. */
+  to?: string;
+  /** The sizes of `item` this kitchen has, with prices. */
+  sizes?: string[];
+  /** What they refused, in their words ("سوري"). */
+  avoided?: string;
 }
 
 type Handler = (ctx: ActionContext) => Promise<ActionResult>;
@@ -108,6 +119,31 @@ const toCartLine = (c: Candidate, qty: number): CartLine => ({
   category: c.category,
 });
 
+/** Enough of a candidate to hold a question about a line in the order. */
+// "مش عايز سوري" / "بلاش سمك": words that rule something out. "حادق" also
+// fills the avoid list (no desserts) but refuses nothing.
+const REFUSAL =
+  /(^|\s)(مش|مش عايز|بلاش|من غير|ماعدا|ما عدا|الا|إلا|ابعد|بعيد|no|not|without|don'?t|except|avoid)(\s|$)/i;
+
+const lineCandidate = (
+  l: CartLine,
+  restaurantId: string | null,
+): Candidate => ({
+  menu_item_id: l.menu_item_id,
+  restaurant_id: restaurantId ?? '',
+  restaurant_name: '',
+  name: l.name,
+  description: '',
+  image_url: l.image_url,
+  price: l.price,
+  category: l.category,
+  tags: [],
+  score: 0,
+  reasons: {},
+  distance_km: null,
+  delivery_fee: 0,
+});
+
 // Every action is a pure-ish transition: state in, state + view out. The LLM
 // picks the name; nothing here trusts it blindly — an action that does not fit
 // the state degrades to something that does.
@@ -131,6 +167,13 @@ export class ActionsService {
     SAVE_PREFERENCE: (ctx) => this.acknowledge(ctx, 'saved'),
     // Vague with nothing on screen ("جعان"): ask about the mood once.
     ASK_CLARIFICATION: async (ctx) => {
+      // "افهم أنا عايز إيه الأول": they asked for the question, so ask it
+      // even after a dish was shown.
+      if (ctx.args.ask) {
+        const stop = await this.coverageStop(ctx);
+        if (stop) return stop;
+        return this.askMood(ctx);
+      }
       if (ctx.state.candidates.length || ctx.state.cart.length) {
         return this.acknowledge(ctx);
       }
@@ -262,9 +305,21 @@ export class ActionsService {
       .slice(0, 30);
     // A family platter is a poor first guess for one person who named
     // nothing; it stays findable by name or for a group.
+    const people = mood.people ?? ctx.state.people;
     const solo =
-      !mood.food.length && !/sharing/.test(mood.include.join(' '))
+      !mood.food.length &&
+      !/sharing/.test(mood.include.join(' ')) &&
+      !(people !== null && people >= 2)
         ? ['sharing']
+        : [];
+    // A tray for five is never a first guess for one: "عايز سوشي" is a plate,
+    // not the 40-piece platter. Named or asked for a group, it comes back.
+    const notFamily =
+      !(people !== null && people >= 3) &&
+      !/family|party|عائلي|عائليه|عائلية|عيلة|عيله|بارتي|بوكس|صينية|صينيه|حلة|حله/i.test(
+        ctx.args.query ?? '',
+      )
+        ? ['family']
         : [];
     // "ايطالي" matches koshary through its pasta tag; the cuisine rules it out.
     const notCuisine = cuisineExclusions(
@@ -272,12 +327,16 @@ export class ActionsService {
     ).filter((w) => !mood.food.includes(w));
     // "أرخص" after a main means a cheaper meal, not a dessert or a drink.
     const shownCategory = currentCandidate(ctx.state)?.category ?? '';
+    // "no pizza" after Italian is still a meal, not a tiramisu.
+    const refusing =
+      REFUSAL.test(ctx.args.query ?? '') && mood.avoid.length > 0;
     const sameKind =
-      cheaperThan !== null && !/dessert|drink|side/i.test(shownCategory)
+      (cheaperThan !== null || (refusing && shownCategory !== '')) &&
+      !/dessert|drink|side/i.test(shownCategory)
         ? ['dessert', 'drink', 'sides']
         : [];
     const filters = {
-      avoid: [...avoid, ...solo, ...sameKind, ...notCuisine],
+      avoid: [...avoid, ...solo, ...notFamily, ...sameKind, ...notCuisine],
       maxPrice,
       maxTotal: budget,
     };
@@ -318,6 +377,7 @@ export class ActionsService {
       awaiting_mood: false,
       avoid,
       max_price: budget,
+      people,
     };
     // They named a dish or a cuisine and nothing nearby has it: say so and
     // ask, instead of offering mac & cheese to someone who asked for Syrian.
@@ -356,7 +416,27 @@ export class ActionsService {
       [];
     // Only a mood was asked for ("حاجة خفيفة") and nothing is tagged with it:
     // the card is a stand-in, and the reply must say so.
-    const noMatch = terms.length > 0 && !matched;
+    // "مش عايز سوري" after a vague "اقترح" only rules things out; the dish
+    // shown is not a stand-in for anything they asked for.
+    const refusalOnly =
+      REFUSAL.test(ctx.args.query ?? '') &&
+      mood.avoid.length > 0 &&
+      !mood.food.length &&
+      !mood.cuisine.length &&
+      !mood.include.length &&
+      mood.maxPrice === null &&
+      !mood.cheaper &&
+      mood.people === null;
+    const askedBefore = Boolean(
+      before && (before.cuisine.length || before.include.length),
+    );
+    const noMatch =
+      terms.length > 0 && !matched && !(refusalOnly && !askedBefore);
+    // "تكفي ٥" and nothing near them is made to share.
+    const familyOnly =
+      !mood.food.length &&
+      !mood.cuisine.length &&
+      terms.every((w) => w === 'sharing');
     if (!candidates.length) {
       return {
         state: {
@@ -385,18 +465,45 @@ export class ActionsService {
       // were never displayed and must stay findable by a later search.
       shown: this.mergeShown(ctx.state.shown, candidates.slice(0, 1)),
     };
+    // "عايز كشري وسط" and the kitchen only has a large one: say so, never
+    // show the large one as if it were what they asked for.
+    const sizeReq = dishRequest(query ?? '');
+    const top = candidates[0];
+    const sizeMissing =
+      Boolean(sizeReq.sizeWord) &&
+      !sizeReq.size.some((w) =>
+        top.name.toLowerCase().includes(w.toLowerCase()),
+      );
     return {
       state,
       view: this.foodView(state),
       logIds,
-      note: noMatch
-        ? 'no_match'
-        : offers
-          ? 'no_offers'
-          : dropped
-            ? 'dropped'
-            : undefined,
-      ...(noMatch && budget ? { detail: { budget } } : {}),
+      note:
+        sizeMissing && !noMatch
+          ? 'size_missing_search'
+          : noMatch
+            ? familyOnly && people
+              ? 'no_family'
+              : 'no_match'
+            : offers
+              ? 'no_offers'
+              : dropped
+                ? 'dropped'
+                : refusalOnly
+                  ? 'avoiding'
+                  : undefined,
+      detail: {
+        ...(sizeMissing ? { sizeAsked: sizeReq.sizeWord ?? undefined } : {}),
+        ...(noMatch && budget ? { budget } : {}),
+        ...(people ? { people } : {}),
+        ...(refusalOnly
+          ? {
+              avoided:
+                cuisineLabel(ctx.args.query ?? '', ctx.lang !== 'en') ??
+                mood.avoid[0],
+            }
+          : {}),
+      },
     };
   }
 
@@ -568,6 +675,19 @@ export class ActionsService {
     const state: ConversationState = { ...ctx.state, pending: null };
     // "أيوه" to "هتعدي الميزانية / ده من مطعم تاني، متأكد؟": add the dish we
     // asked about, past the question that held it.
+    // "أيوه" to "انتوا 5، أخليه 5؟": the dish is in already, set its count.
+    if (ctx.args.confirm && pending?.reason === 'group_qty') {
+      const cart = state.cart.map((l) =>
+        l.menu_item_id === pending.candidate.menu_item_id
+          ? { ...l, qty: pending.qty }
+          : l,
+      );
+      const r = this.afterCartEdit(state, cart, 'updated');
+      return {
+        ...r,
+        detail: { item: pending.candidate.name, qty: pending.qty },
+      };
+    }
     if (ctx.args.confirm && pending) {
       return this.putInCart(ctx, state, pending.candidate, pending.qty, {
         switchOk: true,
@@ -637,11 +757,51 @@ export class ActionsService {
     // Tapping "add" again on the same card after we asked is the yes.
     const again =
       ctx.tapped && pending?.candidate.menu_item_id === target.menu_item_id;
-    return this.putInCart(ctx, state, target, qty, {
+    const added = await this.putInCart(ctx, state, target, qty, {
       switchOk: Boolean(again && pending?.reason === 'other_kitchen'),
       overBudgetOk: Boolean(again && pending?.reason === 'over_budget'),
       sizeAsked,
     });
+    return this.askGroupQty(ctx, added, target);
+  }
+
+  /**
+   * They said how many are eating and added one dish without a count: it
+   * goes in once, and we ask whether to make it one each. A dish made to
+   * share, or a count they gave, needs no question.
+   */
+  private askGroupQty(
+    ctx: ActionContext,
+    added: ActionResult,
+    target: Candidate,
+  ): ActionResult {
+    const people = added.state.people;
+    const line = added.state.cart.find(
+      (l) => l.menu_item_id === target.menu_item_id,
+    );
+    const counted =
+      /[0-9٠-٩]|اتنين|اثنين|تلات|ثلاث|اربع|أربع|خمس|ست|two|three|four|five|six/i.test(
+        ctx.message ?? '',
+      );
+    if (
+      !people ||
+      !line ||
+      line.qty >= people ||
+      (added.note !== undefined && added.note !== 'size_missing') ||
+      counted ||
+      (target.tags ?? []).includes('sharing')
+    ) {
+      return added;
+    }
+    return {
+      ...added,
+      state: {
+        ...added.state,
+        pending: { candidate: target, qty: people, reason: 'group_qty' },
+      },
+      note: 'group_qty',
+      detail: { ...added.detail, item: line.name, qty: line.qty, people },
+    };
   }
 
   /** Every word they named is in the dish shown. */
@@ -802,7 +962,120 @@ export class ActionsService {
     });
   }
 
+  /**
+   * They said how many are eating and this line is still fewer than that:
+   * a size answer keeps the question about how many, so "for 5" is not
+   * lost on the way to the order.
+   */
+  private stillForGroup(r: ActionResult, line: CartLine): ActionResult {
+    const people = r.state.people;
+    const now = r.state.cart.find((l) => l.menu_item_id === line.menu_item_id);
+    if (!people || !now || now.qty >= people || !r.state.restaurant_id) {
+      return r;
+    }
+    return {
+      ...r,
+      state: {
+        ...r.state,
+        pending: {
+          candidate: lineCandidate(now, r.state.restaurant_id),
+          qty: people,
+          reason: 'group_qty',
+        },
+      },
+      detail: { ...r.detail, people, qty: now.qty },
+    };
+  }
+
+  // Words around "خلي الكشري وسط" that are not part of the dish.
+  private static readonly SWAP_WORDS =
+    /^(?:خلي|خليه|خليها|خليهم|خليلي|غير|غيره|غيرها|غيرلي|بدل|بدله|بدلها|اعمله|اعملها|يبقى|يبقا|make|change|switch|to|it|them)$/i;
+
+  /**
+   * "خلي الكشري وسط": that size of the same dish from the same kitchen, or
+   * the sizes it does come in. Never says "changed" when nothing changed.
+   */
+  private async swapSize(ctx: ActionContext): Promise<ActionResult> {
+    const state = ctx.state;
+    const req = dishRequest(ctx.args.item ?? '');
+    const words = req.words.filter((w) => !ActionsService.SWAP_WORDS.test(w));
+    const line = words.length
+      ? state.cart.find((l) => this.lineIs(l, words))
+      : state.cart[state.cart.length - 1];
+    if (!line || !state.restaurant_id) {
+      return {
+        state,
+        view: this.orderView(state, 'draft'),
+        note: 'not_in_order',
+        detail: { item: ctx.args.item },
+      };
+    }
+    const hasSize = (name: string) =>
+      req.size.some((w) => name.toLowerCase().includes(w.toLowerCase()));
+    if (hasSize(line.name)) {
+      return {
+        state,
+        view: this.orderView(state, 'draft'),
+        note: 'size_same',
+        detail: { item: line.name },
+      };
+    }
+    const dish = dishRequest(line.name).words;
+    const found = await this.catalog.findByName(ctx.userId, dish, {
+      lang: ctx.lang,
+      restaurantId: state.restaurant_id,
+      size: req.size,
+    });
+    if (
+      found &&
+      found.restaurant_id === state.restaurant_id &&
+      found.menu_item_id !== line.menu_item_id &&
+      hasSize(found.name)
+    ) {
+      const swapped = toCartLine(found, line.qty);
+      const cart = state.cart
+        .filter((l) => l.menu_item_id !== found.menu_item_id)
+        .map((l) => (l.menu_item_id === line.menu_item_id ? swapped : l));
+      const r = this.afterCartEdit(state, cart, 'size_changed');
+      return this.stillForGroup(
+        { ...r, detail: { item: line.name, to: found.name } },
+        swapped,
+      );
+    }
+    const sizes = await this.catalog.variants(
+      state.restaurant_id,
+      dish,
+      ctx.lang ?? 'ar',
+    );
+    return this.stillForGroup(
+      {
+        state,
+        view: this.orderView(state, 'draft'),
+        note: 'size_unavailable',
+        detail: {
+          item: line.name,
+          sizeAsked: req.sizeWord ?? undefined,
+          sizes: sizes.map(
+            (v) =>
+              `${v.name} (${v.price} ${ctx.lang === 'en' ? 'EGP' : 'جنيه'})`,
+          ),
+        },
+      },
+      line,
+    );
+  }
+
   private updateItem(ctx: ActionContext): Promise<ActionResult> {
+    // A size the order doesn't have yet is a swap, whoever routed it.
+    const sized = dishRequest(ctx.args.item ?? '');
+    const newSize =
+      sized.sizeWord !== null &&
+      !ctx.state.cart.some((l) =>
+        sized.size.some((w) => l.name.toLowerCase().includes(w.toLowerCase())),
+      );
+    if (ctx.state.cart.length && (ctx.args.size || newSize)) {
+      return this.swapSize(ctx);
+    }
     if (!ctx.state.cart.length) {
       return Promise.resolve({
         state: ctx.state,
@@ -997,11 +1270,22 @@ export class ActionsService {
     // "احنا 4" with an order open: ask whether to make it 4, show the order.
     if (!note && ctx.args.group && ctx.state.cart.length) {
       const last = ctx.state.cart[ctx.state.cart.length - 1];
+      const people = ctx.args.qty ?? 2;
+      // "اه" then makes the last dish one each.
+      const candidate =
+        ctx.state.candidates.find(
+          (c) => c.menu_item_id === last.menu_item_id,
+        ) ?? lineCandidate(last, ctx.state.restaurant_id);
+      const state: ConversationState = {
+        ...ctx.state,
+        people,
+        pending: { candidate, qty: people, reason: 'group_qty' },
+      };
       return Promise.resolve({
-        state: ctx.state,
-        view: this.orderView(ctx.state, 'draft'),
+        state,
+        view: this.orderView(state, 'draft'),
         note: 'group_hint',
-        detail: { item: last.name, qty: ctx.args.qty ?? 2 },
+        detail: { item: last.name, qty: people, people },
       });
     }
     if (!note && ctx.state.cart.length) {

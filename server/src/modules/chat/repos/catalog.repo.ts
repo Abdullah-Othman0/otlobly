@@ -169,6 +169,40 @@ export class CatalogRepo {
     return res.rows[0] ? toCandidate(res.rows[0], opts.lang) : null;
   }
 
+  /** Every dish in one kitchen with all these words in its name: the sizes
+   *  a dish comes in ("كشري صغير", "كشري كبير"). */
+  async variants(
+    restaurantId: string,
+    words: string[],
+    lang: Lang = 'ar',
+  ): Promise<{ id: string; name: string; price: number }[]> {
+    words = words
+      .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
+      .map((w) => (w.length > 4 ? w.replace(/^(?:بال|ال)/, '') : w))
+      .filter(Boolean);
+    if (!words.length) return [];
+    const res = await this.db.query<{
+      id: string;
+      name: string;
+      price: string;
+    }>(
+      `select id,
+              case when $3 = 'en' then coalesce(nullif(name, ''), name_ar)
+                   else coalesce(nullif(name_ar, ''), name) end as name,
+              price
+       from public.menu_items
+       where restaurant_id = $1::uuid and available = true
+         and not exists (
+               select 1 from unnest($2::text[]) w
+               where not (name ilike '%' || w || '%'
+                          or coalesce(name_ar, '') ilike '%' || w || '%'))
+       order by price
+       limit 6`,
+      [restaurantId, words, lang],
+    );
+    return res.rows.map((r) => ({ ...r, price: Number(r.price) }));
+  }
+
   /** Current menu truth for the cart lines — the cart's own prices are
    *  never trusted at order time. */
   async menuLines(

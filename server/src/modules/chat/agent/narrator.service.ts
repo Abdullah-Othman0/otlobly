@@ -16,6 +16,8 @@ export interface NarrateInput {
   opensAt?: string | null;
   /** Names and numbers behind the note. */
   detail?: NoteDetail;
+  /** Nothing is in their order yet. */
+  cartEmpty?: boolean;
 }
 
 /** '11:00' -> '11 الصبح' / '11 AM'; '13:30' -> '1:30 الضهر' / '1:30 PM'. */
@@ -95,6 +97,20 @@ const NOTE_FACTS: Record<string, string> = {
     'They asked for something cheaper and nothing cheaper fits what they asked for; the dish shown is already the cheapest. Say so in one line and ask whether to order it or try something else. Do not pitch another dish.',
   switched_restaurant:
     'They agreed to start a new order from another restaurant, so the old order was dropped and this one started. Say so in a few words, naming what was taken out.',
+  avoiding:
+    'They said what they do not want. The dish shown is not that. Say in a few words that you will keep away from it, then offer the dish shown. Never say that what they refused was not found or is unavailable.',
+  no_family:
+    'They said how many people are eating. Nothing near them is made to share, so the dish shown is for one person. Say that plainly, offer the dish shown, and say you can make it one each when they add it.',
+  group_qty:
+    'They said how many people are eating and added one dish without a count. It is in the order ONCE (see the Order line). Ask in one line whether to make it one each (that many), or keep it as it is.',
+  size_changed:
+    'They asked for another size and the Order line shows the new dish. Say what it changed to and the new total, then ask to place it.',
+  size_unavailable:
+    'They asked for a size this restaurant does not have, so NOTHING changed: the Order line is unchanged. Say plainly that size is not on the menu here, list the sizes it does have from the facts, give the total, and ask whether to place the order as it is.',
+  size_missing_search:
+    'They asked for a size this restaurant does not make. The dish shown is the size it has. Say plainly that size is not available here, then offer the dish shown by its name and price.',
+  size_same:
+    'The dish in the order is already the size they asked for. Nothing changed. Say so in a few words and ask to place it.',
   no_match:
     'Nothing near them matches what they asked for. Say that plainly first, then offer the dish shown as an alternative. Never present it as what they asked for.',
 };
@@ -148,11 +164,24 @@ export class NarratorService {
         `With it the total would be ${moneyAr(d.total)} including delivery; their budget is ${moneyAr(d.budget)}, so it goes over by ${moneyAr(d.over ?? d.total - d.budget)}.`,
       );
     }
-    if (d?.sizeAsked) {
+    if (d?.sizeAsked && note === 'size_unavailable') {
+      lines.push(`Size they asked for: ${d.sizeAsked} (not on this menu)`);
+    } else if (d?.sizeAsked) {
       lines.push(
         `Size they asked for: ${d.sizeAsked} (not on the menu; ${d.item ?? 'the dish named'} is what they have)`,
       );
     }
+    if (d?.to) lines.push(`Now in the order instead: ${d.to}`);
+    if (d?.sizes?.length) {
+      lines.push(`Sizes this restaurant has: ${d.sizes.join(', ')}`);
+    }
+    if (d?.people) lines.push(`People eating: ${d.people}`);
+    if (d?.people && (note === 'size_changed' || note === 'size_unavailable')) {
+      lines.push(
+        `That dish is still ${d.qty ?? 1} in the order for ${d.people} people: end by asking whether to make it ${d.people}, one each, instead of asking to place the order.`,
+      );
+    }
+    if (d?.avoided) lines.push(`They refused: ${d.avoided}`);
     if (d?.dropped?.length) {
       lines.push(`Taken out of the old order: ${d.dropped.join(', ')}`);
     }
@@ -170,6 +199,11 @@ export class NarratorService {
         `Tags: ${view.food.tags.join(', ')}`,
         'The dish card is attached below your message, so do not list its details again. Invite a yes or another option.',
       );
+      if (input.cartEmpty) {
+        lines.push(
+          'Their order is empty: offer this as their pick. Never say "add" or "more" (تزود، زود، كمان) about it.',
+        );
+      }
     }
     if (view.order) {
       lines.push(
@@ -325,6 +359,22 @@ export class NarratorService {
         ? `مش لاقي اللي طلبته قريب منك دلوقتي. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)} بداله؟`
         : `Nothing near you matches that right now. How about ${view.food.name} at ${money(view.food.price)} instead?`;
     }
+    if (note === 'size_missing_search' && view.food) {
+      return ar
+        ? `مفيش ${d.sizeAsked ?? 'الحجم ده'} هنا، المتاح ${view.food.name} بـ ${moneyAr(view.food.price)}. ينفع؟`
+        : `They don't make ${d.sizeAsked ?? 'that size'}; they have ${view.food.name} at ${money(view.food.price)}. Will that do?`;
+    }
+    if (note === 'avoiding' && view.food) {
+      const what = d.avoided ? ` عن ال${d.avoided.replace(/^ال/, '')}` : '';
+      return ar
+        ? `تمام، هبعد${what}. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)}؟`
+        : `Sure, I'll keep away from ${d.avoided ?? 'that'}. How about ${view.food.name} at ${money(view.food.price)}?`;
+    }
+    if (note === 'no_family' && view.food) {
+      return ar
+        ? `مفيش وجبة عائلية قريبة منك دلوقتي. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)}؟ لو عجبك أخليه ${d.people ?? ''} واحد عشان تكفيكم.`
+        : `Nothing near you is made to share right now. How about ${view.food.name} at ${money(view.food.price)}? I can make it ${d.people ?? ''}, one each.`;
+    }
     if (note === 'dropped' && view.food) {
       return ar
         ? `شلته من طلبك. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)} بداله؟`
@@ -377,6 +427,47 @@ export class NarratorService {
         return ar
           ? `تحب أخلي ${d.item ?? 'الطبق'} ${d.qty ?? 2} عشان تكفيكم، ولا أزود حاجة للمشاركة؟ طلبك دلوقتي ${moneyAr(view.order.total)}.`
           : `Want me to make ${d.item ?? 'it'} ${d.qty ?? 2}, or add something to share? Your order is ${money(view.order.total)} now.`;
+      }
+      if (note === 'group_qty' && d.item) {
+        return ar
+          ? `ضفت ${d.item} واحد. انتو ${d.people}، أخليه ${d.people} عشان تكفيكم ولا كده كفاية؟ الإجمالي دلوقتي ${moneyAr(view.order.total)}.`
+          : `Added one ${d.item}. You're ${d.people}; make it ${d.people}, one each, or keep it at one? Total now ${money(view.order.total)}.`;
+      }
+      const forGroup =
+        d.people && (note === 'size_changed' || note === 'size_unavailable')
+          ? ar
+            ? ` انتو ${d.people}، أخليه ${d.people} عشان تكفيكم ولا كده كفاية؟`
+            : ` You're ${d.people}; make it ${d.people}, one each, or keep it at ${d.qty ?? 1}?`
+          : '';
+      if (note === 'size_changed' && d.to && forGroup) {
+        return ar
+          ? `غيرت ${d.item} لـ ${d.to}. الإجمالي ${moneyAr(view.order.total)}.${forGroup}`
+          : `Swapped ${d.item} for ${d.to}. Total ${money(view.order.total)}.${forGroup}`;
+      }
+      if (note === 'size_unavailable' && forGroup) {
+        return ar
+          ? `مفيش ${d.sizeAsked ?? 'الحجم ده'} هنا، فسيبت ${d.item ?? 'الطبق'} زي ما هو.${forGroup}`
+          : `There's no ${d.sizeAsked ?? 'such size'} here, so ${d.item ?? 'it'} stays as it is.${forGroup}`;
+      }
+      if (note === 'size_changed' && d.to) {
+        return ar
+          ? `غيرت ${d.item} لـ ${d.to}. الإجمالي ${moneyAr(view.order.total)}. أأكده؟`
+          : `Swapped ${d.item} for ${d.to}. Total ${money(view.order.total)}. Shall I place it?`;
+      }
+      if (note === 'size_unavailable') {
+        const has = d.sizes?.length
+          ? ar
+            ? ` الموجود: ${d.sizes.join('، ')}.`
+            : ` They have: ${d.sizes.join(', ')}.`
+          : '';
+        return ar
+          ? `مفيش ${d.sizeAsked ?? 'الحجم ده'} هنا، فسيبت ${d.item ?? 'الطبق'} زي ما هو.${has} الإجمالي ${moneyAr(view.order.total)}. أأكده كده؟`
+          : `There's no ${d.sizeAsked ?? 'such size'} here, so ${d.item ?? 'it'} stays as it is.${has} Total ${money(view.order.total)}. Place it like this?`;
+      }
+      if (note === 'size_same') {
+        return ar
+          ? `${d.item ?? 'الطبق'} في طلبك بالحجم ده فعلًا. الإجمالي ${moneyAr(view.order.total)}. أأكده؟`
+          : `${d.item ?? 'It'} is already that size. Total ${money(view.order.total)}. Shall I place it?`;
       }
       if (note === 'updated' && d.item) {
         return ar

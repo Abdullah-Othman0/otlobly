@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { LlmService } from '../llm.service';
-import { asksOffers, dishRequest, namesCuisine, readMood } from './mood';
+import {
+  asksOffers,
+  dishRequest,
+  namesCuisine,
+  readMood,
+  readPeople,
+} from './mood';
 import { ACTIONS, Action, ConversationState, currentCandidate } from './state';
 
 export interface Preference {
@@ -26,6 +32,10 @@ export interface DecisionArgs {
   done?: boolean;
   /** "احنا 4" with an order open: qty is how many are eating. */
   group?: boolean;
+  /** "افهم أنا عايز إيه الأول": ask about their mood, show nothing. */
+  ask?: boolean;
+  /** "خلي الكشري وسط": item names the line and the size they want. */
+  size?: boolean;
 }
 
 export interface Decision {
@@ -78,6 +88,8 @@ const STRONG_CONFIRM =
   /(^|\s)(confirm|place it|order it|yes|yep|sounds good|do it|go ahead|i'?ll take it)(\s|$)|اعتمد|أعتمد|موافق|اطلبه|أطلبه|اطلبها|أطلبها|هاخده|هاخدها|خده|خدها|اكده|أكده|أكدها|اكدها|^\s*(اطلب|أطلب|اوكي اطلب|يلا اطلب)\s*[.!؟?]*\s*$/i;
 const SOFT_ACK =
   /(^|\s)(ok|okay|k|cool|nice|thanks|thank you|great|alright)(\s|$)|تمام|ماشي|اوك|أوك|حلو|شكرا|شكرًا|جميل/i;
+const BARE_YES =
+  /^\s*(اه|آه|أه|ايوه|أيوه|ايوة|أيوة|ايوا|أيوا|يب|اكيد|أكيد|yes|yeah|yep|yup|sure)\s*[.!؟?]*\s*$/i;
 const NEXT =
   /(^|\s)(next|another|other one|something else|else|different|not this|change it)(\s|$)|غيره|غيرها|غير ده|غير كده|تاني|تانية|بديل|مش عاجبني|مش عجبني|حاجة تانية|حاجه تانيه/i;
 // A bare "لا" to the dish on screen means "show me another", not a search.
@@ -131,9 +143,12 @@ export class DeciderService {
     const budgetOnly = mood.maxPrice !== null && plainWish;
     const offersOnly =
       asksOffers(input.message) && plainWish && !mood.cuisine.length;
+    // "عايز وجبة تكفي ٥": how many are eating is a search for sharing
+    // dishes, never a dish called "تكفي".
+    const peopleOnly = mood.people !== null && !mood.food.length;
     if (
       !input.state.cart.length &&
-      (namesCuisine(input.message) || budgetOnly || offersOnly)
+      (namesCuisine(input.message) || budgetOnly || offersOnly || peopleOnly)
     ) {
       return {
         action: 'SEARCH_FOOD',
@@ -187,8 +202,19 @@ export class DeciderService {
         source: 'rules',
       };
     }
+    // "مش تفهم أنا عايز إيه الأول؟": they want a question, not a dish.
+    if (said && ASK_ME.test(said)) {
+      return {
+        action: 'ASK_CLARIFICATION',
+        args: { ask: true },
+        preferences: { tags: [], memory: [] },
+        source: 'rules',
+      };
+    }
     // "احنا 4" with an order open: ask about the quantity, never search.
-    const group = input.state.cart.length ? readGroup(said) : null;
+    const group = input.state.cart.length
+      ? (readGroup(said) ?? readPeople(said).people)
+      : null;
     if (group) {
       return {
         action: 'NO_ACTION',
@@ -203,6 +229,16 @@ export class DeciderService {
       return {
         action: 'ADD_ITEM',
         args: added,
+        preferences: { tags: [], memory: [] },
+        source: 'rules',
+      };
+    }
+    // "خلي الكشري وسط" / "خليه كبير": a size on a dish in the order. The
+    // action checks the menu has it; a model said "changed it" when it didn't.
+    if (input.state.cart.length && readSizeSwap(said)) {
+      return {
+        action: 'UPDATE_ITEM',
+        args: { item: said, size: true },
         preferences: { tags: [], memory: [] },
         source: 'rules',
       };
@@ -374,6 +410,12 @@ export class DeciderService {
       if (viewing) return decide('ADD_ITEM');
       return decide('SEARCH_FOOD', { query: text });
     }
+    // A bare "اه" answers our last question: "أأكده؟" on an open order,
+    // "إيه رأيك في X؟" on a dish card. It is never a dish called "اه".
+    if (BARE_YES.test(text)) {
+      if (drafting) return decide('CONFIRM_ORDER');
+      if (viewing) return decide('ADD_ITEM');
+    }
     if (SOFT_ACK.test(text)) {
       // "تمام" mid-draft means place it; while browsing it means nothing.
       if (state.phase === 'CONFIRMING_ORDER') return decide('CONFIRM_ORDER');
@@ -539,6 +581,23 @@ export function readAdd(text: string): { item: string; qty?: number } | null {
 }
 
 const IT = /^(it|this|that|this one|that one|ده|دا|دي|دى|ديه|واحد|منه)$/i;
+
+// "مش تفهم أنا عايز إيه الأول؟", "اسألني الأول", "ask me first".
+const ASK_ME =
+  /(?:^|[\s،,])(?:تفهم|تفهمني|افهم|إفهم|افهمني|تعرف|تسأل|تسال|تسألني|تساليني|اسأل|اسال)\s+(?:الأول\s+|الاول\s+)?(?:انا|أنا|إنا)\s+(?:عايز|عاوز|عايزة|محتاج|نفسي|حابب)|اسألني|اسالني|إسألني|ask me( first| what)|understand what i want|figure out what i want/i;
+
+const SWAP_VERB =
+  /(?:^|\s)(?:خلي|خليه|خليها|خليهم|خليلي|غير|غيره|غيرها|غيرلي|بدل|بدله|بدلها|اعمله|اعملها|خليه يبقى|make it|make them|change it to|switch to|change to)(?:\s|$)/i;
+
+/** "خلي الكشري وسط", "خليه كبير", "make it large": a size on an order line. */
+export function readSizeSwap(text: string): boolean {
+  const t = text.trim();
+  if (!t || ADD_VERB.test(t)) return false;
+  const { sizeWord, words } = dishRequest(t);
+  if (!sizeWord) return false;
+  // "وسط" on its own, or with a verb that changes the dish.
+  return SWAP_VERB.test(t) || words.length === 0;
+}
 
 /** "احنا 4", "we are 3": how many are eating, with an order open. */
 export function readGroup(text: string): number | null {

@@ -26,6 +26,8 @@ export interface Mood {
   signal: boolean;
   /** "جعان" and nothing else: hungry, but no hint of what. */
   hungryOnly: boolean;
+  /** "تكفي ٥", "احنا 4", "for 3 people": how many are eating. */
+  people: number | null;
 }
 
 // The customer types sentences, the catalog stores words. Fillers would match
@@ -127,6 +129,11 @@ export const STOP_WORDS = new Set([
   'إيه',
   'egp',
   'pounds',
+  'وجبة',
+  'وجبه',
+  'وجبات',
+  'meal',
+  'meals',
   // Money talk: "معايا ٢٠٠", "٢٢٠ ومش مزود" are budgets, not dish names.
   'معايا',
   'معايه',
@@ -232,6 +239,76 @@ const SPICY = /حراق|حراقة|حراقه|سبايسي|spicy/i;
 const GROUP =
   /جماعة|جماعه|عيلة|عيله|العيلة|العيله|اصحابي|أصحابي|صحابي|لمة|لمه|group|family|friends|sharing/i;
 const ALONE = /لوحدي|alone|just me/i;
+
+const PEOPLE_WORDS: Record<string, number> = {
+  اتنين: 2,
+  اثنين: 2,
+  إتنين: 2,
+  تنين: 2,
+  تلاتة: 3,
+  تلاته: 3,
+  ثلاثة: 3,
+  ثلاثه: 3,
+  اربعة: 4,
+  أربعة: 4,
+  اربعه: 4,
+  أربعه: 4,
+  خمسة: 5,
+  خمسه: 5,
+  ستة: 6,
+  سته: 6,
+  سبعة: 7,
+  سبعه: 7,
+  تمانية: 8,
+  تمانيه: 8,
+  تسعة: 9,
+  تسعه: 9,
+  عشرة: 10,
+  عشره: 10,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+};
+const COUNT = `(\\d{1,2}|${Object.keys(PEOPLE_WORDS).join('|')})`;
+const PERSONS =
+  '(?:أشخاص|اشخاص|شخص|أفراد|افراد|فرد|نفر|انفار|أنفار|people|persons|of us|ppl)';
+// "تكفي ٥", "لـ 5 أفراد", "احنا اربعة", "5 people", "for four".
+const PEOPLE_PATTERNS = [
+  new RegExp(
+    `(?:تكفي|تكفى|يكفي|يكفى|تكفيني|تشبع|يشبع)\\s+${COUNT}(?:\\s*${PERSONS})?`,
+    'i',
+  ),
+  new RegExp(
+    `(?:احنا|إحنا|we are|we're|feeds?|serves?|for)\\s+${COUNT}(?:\\s*${PERSONS})?`,
+    'i',
+  ),
+  new RegExp(`(?:^|\\s)(?:لـ|ل)\\s*${COUNT}\\s*${PERSONS}`, 'i'),
+  new RegExp(`(?:^|\\s)${COUNT}\\s*${PERSONS}`, 'i'),
+];
+
+/** How many are eating, and the text without those words. */
+export function readPeople(text: string): {
+  people: number | null;
+  rest: string;
+} {
+  const raw = westernDigits(text);
+  for (const re of PEOPLE_PATTERNS) {
+    const m = re.exec(raw);
+    if (!m) continue;
+    const w = m[1].toLowerCase();
+    const n = /^\d+$/.test(w) ? Number(w) : PEOPLE_WORDS[w];
+    if (n && n >= 2 && n <= 30) {
+      return { people: n, rest: raw.replace(m[0], ' ') };
+    }
+  }
+  return { people: null, rest: raw };
+}
 const CHEAP =
   /رخيص|رخيصة|رخيصه|مش غالي|مش غاليه|مش غالية|على قد|ع قد|اقتصادي|مفلس|cheap|budget|affordable|not expensive|not too pricey/i;
 const CHEAPER = /أرخص|ارخص|ارخص شوية|cheaper|less expensive|lower price/i;
@@ -435,7 +512,8 @@ const unique = (xs: string[]): string[] => [...new Set(xs)];
  * not "nice".
  */
 export function readMood(text?: string | null, answeringMood = false): Mood {
-  const raw = westernDigits(text ?? '');
+  const { people, rest: withoutPeople } = readPeople(text ?? '');
+  const raw = westernDigits(withoutPeople);
   const include: string[] = [];
   const avoid: string[] = [];
 
@@ -463,7 +541,9 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
   if (SWEET.test(rest) || bareSweet) include.push(...INCLUDE.sweet);
   if (SAVORY.test(rest)) avoid.push(...NOT_SWEET);
   if (SPICY.test(rest)) include.push(...INCLUDE.spicy);
-  if (GROUP.test(rest)) include.push(...INCLUDE.group);
+  if (GROUP.test(rest) || (people !== null && people >= 3)) {
+    include.push(...INCLUDE.group);
+  }
 
   const price = rest.match(PRICE);
   if (price) rest = rest.replace(price[0], ' ');
@@ -511,8 +591,10 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
       finalAvoid.length > 0 ||
       maxPrice !== null ||
       anything ||
+      people !== null ||
       ALONE.test(rest),
     hungryOnly,
+    people,
   };
 }
 

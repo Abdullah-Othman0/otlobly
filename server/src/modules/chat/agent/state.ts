@@ -87,12 +87,15 @@ export interface ConversationState {
   pending: PendingAdd | null;
   /** They said yes to going over budget; don't ask again this session. */
   budget_waived: boolean;
+  /** How many are eating ("تكفي ٥", "احنا 4"), once they said it. */
+  people: number | null;
 }
 
 export interface PendingAdd {
   candidate: Candidate;
   qty: number;
-  reason: 'over_budget' | 'other_kitchen';
+  /** group_qty: the dish is in the order once; yes makes it `qty`. */
+  reason: 'over_budget' | 'other_kitchen' | 'group_qty';
 }
 
 export interface FoodView {
@@ -155,6 +158,7 @@ export const initialState = (): ConversationState => ({
   max_price: null,
   pending: null,
   budget_waived: false,
+  people: null,
 });
 
 // jsonb round-trips as untyped JSON; a state written by an older build must not
@@ -182,6 +186,10 @@ export function parseState(raw: unknown): ConversationState {
       typeof r.max_price === 'number' && r.max_price > 0 ? r.max_price : null,
     pending: parsePending(r.pending),
     budget_waived: r.budget_waived === true,
+    people:
+      typeof r.people === 'number' && r.people >= 2 && r.people <= 30
+        ? r.people
+        : null,
   };
 }
 
@@ -193,11 +201,13 @@ function parsePending(raw: unknown): PendingAdd | null {
     return null;
   }
   const reason =
-    p.reason === 'over_budget' || p.reason === 'other_kitchen'
+    p.reason === 'over_budget' ||
+    p.reason === 'other_kitchen' ||
+    p.reason === 'group_qty'
       ? p.reason
       : null;
   if (!reason) return null;
-  const qty = Math.min(Math.max(Math.floor(Number(p.qty)) || 1, 1), 20);
+  const qty = Math.min(Math.max(Math.floor(Number(p.qty)) || 1, 1), 30);
   return { candidate: c, qty, reason };
 }
 
