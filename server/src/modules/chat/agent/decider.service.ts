@@ -145,7 +145,9 @@ export class DeciderService {
       asksOffers(input.message) && plainWish && !mood.cuisine.length;
     // "عايز وجبة تكفي ٥": how many are eating is a search for sharing
     // dishes, never a dish called "تكفي".
-    const peopleOnly = mood.people !== null && !mood.food.length;
+    // "عندي عزومة" is the same ask with the count still to come.
+    const peopleOnly =
+      (mood.people !== null || mood.group) && !mood.food.length;
     if (
       !input.state.cart.length &&
       (namesCuisine(input.message) || budgetOnly || offersOnly || peopleOnly)
