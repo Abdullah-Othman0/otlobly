@@ -89,6 +89,8 @@ export interface ConversationState {
   budget_waived: boolean;
   /** How many are eating ("تكفي ٥", "احنا 4"), once they said it. */
   people: number | null;
+  /** They said it is for a crowd, maybe before saying how many. */
+  group: boolean;
 }
 
 export interface PendingAdd {
@@ -159,6 +161,7 @@ export const initialState = (): ConversationState => ({
   pending: null,
   budget_waived: false,
   people: null,
+  group: false,
 });
 
 // jsonb round-trips as untyped JSON; a state written by an older build must not
@@ -190,6 +193,7 @@ export function parseState(raw: unknown): ConversationState {
       typeof r.people === 'number' && r.people >= 2 && r.people <= 30
         ? r.people
         : null,
+    group: r.group === true,
   };
 }
 

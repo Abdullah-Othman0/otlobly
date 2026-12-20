@@ -111,6 +111,14 @@ const NOTE_FACTS: Record<string, string> = {
     'They asked for a size this restaurant does not make. The dish shown is the size it has. Say plainly that size is not available here, then offer the dish shown by its name and price.',
   size_same:
     'The dish in the order is already the size they asked for. Nothing changed. Say so in a few words and ask to place it.',
+  group_ask:
+    'They are feeding a crowd (an عزومة or a group) but did not say how many. The dish shown is made to share. Do NOT say nothing was found. Offer it in a few words with its price and how many it feeds if given, then ask how many people and whether they want a kind of food.',
+  group_plan:
+    'They are feeding a crowd and the dish shown feeds fewer than them. Do NOT say nothing was found or that no tray that big exists. Say how many it feeds, how many of it cover them and what that comes to, using exactly the numbers given, then ask whether to add that many.',
+  group_fits:
+    'They said how many are eating and the dish shown already feeds that many. Say so in a few words and ask whether to add it.',
+  group_added:
+    'They are feeding a crowd, so the dish went in as many times as it takes to cover them (see the Order line). Say how many went in and that it covers them, give the total, and ask to place the order or add something.',
   no_match:
     'Nothing near them matches what they asked for. Say that plainly first, then offer the dish shown as an alternative. Never present it as what they asked for.',
 };
@@ -181,6 +189,15 @@ export class NarratorService {
         `That dish is still ${d.qty ?? 1} in the order for ${d.people} people: end by asking whether to make it ${d.people}, one each, instead of asking to place the order.`,
       );
     }
+    if (d?.serves) lines.push(`The dish shown feeds ${d.serves} people`);
+    if (note === 'group_ask' && !d?.askKind) {
+      lines.push('They already named the kind of food; ask only how many.');
+    }
+    if (d?.need && d.planTotal !== undefined) {
+      lines.push(
+        `${d.need} of it cover ${d.people ?? 'them'} people, for ${moneyAr(d.planTotal)} before delivery`,
+      );
+    }
     if (d?.avoided) lines.push(`They refused: ${d.avoided}`);
     if (d?.dropped?.length) {
       lines.push(`Taken out of the old order: ${d.dropped.join(', ')}`);
@@ -229,7 +246,10 @@ export class NarratorService {
       .filter((l) => l && !/^(system|assistant|user)\s*:/i.test(l))
       .find((l) => !/we need to|as zo|instructions|system prompt/i.test(l));
     if (!first) return null;
-    return first.slice(0, 500);
+    // "٢٩0": a model mixing digit styles. Prices and counts read one way.
+    return first
+      .replace(/[٠-٩]/g, (c) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)))
+      .slice(0, 500);
   }
 
   private isAr(input: NarrateInput): boolean {
@@ -370,6 +390,35 @@ export class NarratorService {
         ? `تمام، هبعد${what}. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)}؟`
         : `Sure, I'll keep away from ${d.avoided ?? 'that'}. How about ${view.food.name} at ${money(view.food.price)}?`;
     }
+    if (note === 'group_ask' && view.food) {
+      // "تكفي 4-5" is often in the name already.
+      const feeds =
+        d.serves && !view.food.name.includes(String(d.serves))
+          ? ar
+            ? ` ويكفي ${d.serves}`
+            : `, feeds ${d.serves}`
+          : '';
+      const ask = d.askKind
+        ? ar
+          ? 'هتكونوا كام واحد، وتحبوا نوع أكل معين؟'
+          : "How many of you, and any kind of food you'd like?"
+        : ar
+          ? 'هتكونوا كام واحد عشان أحسبلك الكمية؟'
+          : 'How many of you, so I can work out how much?';
+      return ar
+        ? `${d.askKind ? 'عزومة حلوة! ' : ''}عندنا ${view.food.name} بـ ${moneyAr(view.food.price)}${feeds}. ${ask}`
+        : `${d.askKind ? 'Nice, a gathering! ' : ''}There's ${view.food.name} at ${money(view.food.price)}${feeds}. ${ask}`;
+    }
+    if (note === 'group_plan' && view.food && d.need && d.serves) {
+      return ar
+        ? `${view.food.name} بـ ${moneyAr(view.food.price)}${view.food.name.includes(String(d.serves)) ? '' : ` ويكفي ${d.serves}`}. انتو ${d.people}، فـ ${d.need} منه يكفوكم بـ ${moneyAr(d.planTotal ?? d.need * view.food.price)}. أضيف ${d.need}؟`
+        : `${view.food.name} at ${money(view.food.price)} feeds ${d.serves}. You're ${d.people}, so ${d.need} of them cover you for ${money(d.planTotal ?? d.need * view.food.price)}. Add ${d.need}?`;
+    }
+    if (note === 'group_fits' && view.food) {
+      return ar
+        ? `${view.food.name} بـ ${moneyAr(view.food.price)}${view.food.name.includes(String(d.serves)) ? '' : ` يكفي ${d.serves}`}، يعني يكفيكم. أضيفه؟`
+        : `${view.food.name} at ${money(view.food.price)} feeds ${d.serves}, enough for you. Add it?`;
+    }
     if (note === 'no_family' && view.food) {
       return ar
         ? `مفيش وجبة عائلية قريبة منك دلوقتي. إيه رأيك في ${view.food.name} بـ ${moneyAr(view.food.price)}؟ لو عجبك أخليه ${d.people ?? ''} واحد عشان تكفيكم.`
@@ -427,6 +476,11 @@ export class NarratorService {
         return ar
           ? `تحب أخلي ${d.item ?? 'الطبق'} ${d.qty ?? 2} عشان تكفيكم، ولا أزود حاجة للمشاركة؟ طلبك دلوقتي ${moneyAr(view.order.total)}.`
           : `Want me to make ${d.item ?? 'it'} ${d.qty ?? 2}, or add something to share? Your order is ${money(view.order.total)} now.`;
+      }
+      if (note === 'group_added') {
+        return ar
+          ? `ضفت ${d.qty} عشان تكفي ${d.people}. الإجمالي ${moneyAr(view.order.total)}، أأكد الطلب ولا تزود حاجة؟`
+          : `Added ${d.qty} so it covers ${d.people}. Total ${money(view.order.total)}; place it or add something?`;
       }
       if (note === 'group_qty' && d.item) {
         return ar

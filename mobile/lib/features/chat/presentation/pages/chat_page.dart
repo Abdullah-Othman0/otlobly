@@ -7,6 +7,7 @@ import '../../../../core/widgets/brand_mark.dart';
 import '../../cubit/chat_cubit.dart';
 import '../../data/chat_models.dart';
 import '../widgets/chat_bubble.dart';
+import '../widgets/typing_indicator.dart';
 import '../widgets/chat_input_field.dart';
 import '../widgets/chat_sidebar.dart';
 import '../../../../core/l10n/lang_cubit.dart';
@@ -115,8 +116,13 @@ class _ChatPageState extends State<ChatPage> {
                     : ListView.builder(
                         controller: _scrollController,
                         padding: const EdgeInsets.only(top: 12, bottom: 20),
-                        itemCount: state.messages.length,
+                        // While a reply is on its way, one more row: the
+                        // typing indicator, which the reply replaces.
+                        itemCount: state.messages.length + (state.isLoading ? 1 : 0),
                         itemBuilder: (context, index) {
+                          if (index >= state.messages.length) {
+                            return const TypingIndicator();
+                          }
                           final message = state.messages[index];
                           // The cards stay live while a turn is in flight so the
                           // spinner lands on the button that was tapped; taps are

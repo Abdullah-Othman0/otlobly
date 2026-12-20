@@ -80,6 +80,13 @@ export interface NoteDetail {
   sizes?: string[];
   /** What they refused, in their words ("سوري"). */
   avoided?: string;
+  /** How many the dish on screen feeds, from its name or description. */
+  serves?: number;
+  /** How many of it a crowd needs, and what they come to. */
+  need?: number;
+  planTotal?: number;
+  /** A crowd that has not named a kind of food yet. */
+  askKind?: boolean;
 }
 
 type Handler = (ctx: ActionContext) => Promise<ActionResult>;
@@ -147,6 +154,78 @@ const lineCandidate = (
 // Every action is a pure-ish transition: state in, state + view out. The LLM
 // picks the name; nothing here trusts it blindly — an action that does not fit
 // the state degrades to something that does.
+const COUNT_WORDS: Record<string, number> = {
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  eight: 8,
+  ten: 10,
+};
+
+/** How many one dish feeds, from its own words: "(serves 4-5)", "for two".
+ *  The upper end counts: a platter "for four to five" covers five. */
+export function servesOf(
+  c: Pick<Candidate, 'name' | 'description'>,
+): number | null {
+  const text = `${c.name} ${c.description ?? ''}`
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .toLowerCase();
+  const digits = text.match(
+    /(?:serves|feeds|تكفي|يكفي|تكفى|يكفى|لـ?)\s*(\d+)(?:\s*(?:-|–|to|ل)\s*(\d+))?/,
+  );
+  if (digits) {
+    const n = Number(digits[2] ?? digits[1]);
+    if (n >= 1 && n <= 30) return n;
+  }
+  const words = text.match(
+    /\bfor (two|three|four|five|six|eight|ten)(?: to (two|three|four|five|six|eight|ten))?\b/,
+  );
+  if (words) return COUNT_WORDS[words[2] ?? words[1]] ?? null;
+  if (/لفردين|لشخصين|لاتنين|لإتنين|لاثنين/.test(text)) return 2;
+  return null;
+}
+
+const SHARES = /sharing|family/i;
+
+/** Dishes made to share first; among them, the one whose size fits the
+ *  crowd best (fewest left over once enough are ordered). The rest keep
+ *  their ranking. */
+export function sortForGroup(
+  found: Candidate[],
+  people: number | null,
+): Candidate[] {
+  const fit = (c: Candidate): number => {
+    if (!SHARES.test(c.tags.join(' '))) return 2;
+    const serves = servesOf(c);
+    if (people === null || serves === null) return serves === null ? 1 : 0;
+    return 0;
+  };
+  // Fewest to order first (two platters beat four plates for two), then the
+  // least left over.
+  const units = (c: Candidate): number => {
+    const serves = servesOf(c);
+    if (people === null || serves === null) return 0;
+    return Math.ceil(people / serves);
+  };
+  const waste = (c: Candidate): number => {
+    const serves = servesOf(c);
+    if (people === null || serves === null) return 0;
+    return units(c) * serves - people;
+  };
+  return found
+    .map((c, i) => ({ c, i }))
+    .sort(
+      (a, b) =>
+        fit(a.c) - fit(b.c) ||
+        units(a.c) - units(b.c) ||
+        waste(a.c) - waste(b.c) ||
+        a.i - b.i,
+    )
+    .map(({ c }) => c);
+}
+
 const HANDOVER =
   /انت|إنت|انتا|اي حاجة|أي حاجة|اي حاجه|أي حاجه|ذوقك|مش فارق|اختارلي|anything|whatever|you pick|surprise|up to you/i;
 
@@ -256,6 +335,39 @@ export class ActionsService {
       return this.askMood(ctx);
     }
 
+    // "احنا 8" with the family platter on screen: count that platter, don't
+    // look for another dish.
+    const showing = currentCandidate(ctx.state);
+    const showingServes =
+      showing && SHARES.test(showing.tags.join(' ')) ? servesOf(showing) : null;
+    if (
+      showing &&
+      showingServes !== null &&
+      mood.people !== null &&
+      !ctx.state.cart.length &&
+      !mood.food.length &&
+      !mood.cuisine.length &&
+      !mood.avoid.length &&
+      mood.maxPrice === null &&
+      !mood.cheaper
+    ) {
+      const n = mood.people;
+      const need =
+        n > showingServes ? Math.min(Math.ceil(n / showingServes), 20) : 1;
+      const state = { ...ctx.state, people: n, group: true };
+      return {
+        state,
+        view: this.foodView(state),
+        note: need > 1 ? 'group_plan' : 'group_fits',
+        detail: {
+          people: n,
+          serves: showingServes,
+          need,
+          planTotal: need * showing.price,
+        },
+      };
+    }
+
     // "مش عايز برجر" while a burger waits in the order takes it out of the
     // order too; the search below then shows something else.
     const prior = this.dropRefused(ctx.state, mood.avoid);
@@ -295,18 +407,24 @@ export class ActionsService {
           ? mood.maxPrice
           : null;
 
-    const terms = [
+    const people = mood.people ?? ctx.state.people;
+    // "عندي عزومة" then "سي فود": still a crowd, so the seafood is the platter.
+    const group =
+      mood.group || ctx.state.group || (people !== null && people >= 3);
+    const asked = [
       ...mood.cuisine,
       ...mood.food,
       ...mood.include,
       ...(before ? [...before.cuisine, ...before.food, ...before.include] : []),
-    ]
-      .filter((w) => !avoid.includes(w))
-      .slice(0, 30);
+    ].filter((w) => !avoid.includes(w));
+    // For a crowd that named a food, "sharing" only orders the results: as a
+    // search word it would bring the hawawshi box to a seafood ask.
+    const named = asked.filter((w) => w !== 'sharing');
+    const terms = (group && named.length ? named : asked).slice(0, 30);
     // A family platter is a poor first guess for one person who named
     // nothing; it stays findable by name or for a group.
-    const people = mood.people ?? ctx.state.people;
     const solo =
+      !group &&
       !mood.food.length &&
       !/sharing/.test(mood.include.join(' ')) &&
       !(people !== null && people >= 2)
@@ -315,7 +433,7 @@ export class ActionsService {
     // A tray for five is never a first guess for one: "عايز سوشي" is a plate,
     // not the 40-piece platter. Named or asked for a group, it comes back.
     const notFamily =
-      !(people !== null && people >= 3) &&
+      !group &&
       !/family|party|عائلي|عائليه|عائلية|عيلة|عيله|بارتي|بوكس|صينية|صينيه|حلة|حله/i.test(
         ctx.args.query ?? '',
       )
@@ -341,7 +459,9 @@ export class ActionsService {
       maxTotal: budget,
     };
 
-    const limit = this.num('chat.candidateLimit', 10);
+    const baseLimit = this.num('chat.candidateLimit', 10);
+    // A crowd looks wider, so the one platter of that kind is not cut off.
+    const limit = group && terms.length ? Math.max(baseLimit, 60) : baseLimit;
     // Four tries, each one looser: what they asked for minus what they have
     // already seen → same words, repeats allowed → anything not seen → anything.
     // Refusals and budget hold on every try: a dish they said no to is worse
@@ -356,8 +476,10 @@ export class ActionsService {
             maxPrice: Math.min(maxPrice ?? budget, budget),
           }
         : null;
+    // "احنا 10" after the platter was shown: the same platter, now counted.
+    const seen = group && mood.people !== null ? [] : ctx.state.shown;
     const matched =
-      (await this.pick(ctx, limit, terms, ctx.state.shown, filters)) ??
+      (await this.pick(ctx, limit, terms, seen, filters)) ??
       (await this.pick(ctx, limit, terms, [], filters)) ??
       (dishOnly && terms.length
         ? ((await this.pick(ctx, limit, terms, ctx.state.shown, dishOnly)) ??
@@ -378,6 +500,7 @@ export class ActionsService {
       avoid,
       max_price: budget,
       people,
+      group,
     };
     // They named a dish or a cuisine and nothing nearby has it: say so and
     // ask, instead of offering mac & cheese to someone who asked for Syrian.
@@ -409,11 +532,16 @@ export class ActionsService {
         note: 'no_cheaper',
       };
     }
-    const candidates =
+    const found =
       matched ??
       (await this.pick(ctx, limit, [], ctx.state.shown, filters)) ??
       (await this.pick(ctx, limit, [], [], filters)) ??
       [];
+    // A crowd gets the dishes made to share first, the closest to their
+    // number first among those.
+    const candidates = group
+      ? sortForGroup(found, people).slice(0, baseLimit)
+      : found;
     // Only a mood was asked for ("حاجة خفيفة") and nothing is tagged with it:
     // the card is a stand-in, and the reply must say so.
     // "مش عايز سوري" after a vague "اقترح" only rules things out; the dish
@@ -474,6 +602,18 @@ export class ActionsService {
       !sizeReq.size.some((w) =>
         top.name.toLowerCase().includes(w.toLowerCase()),
       );
+    // "صنية لـ 10" and the platter feeds 5: two platters, said plainly.
+    const serves = servesOf(top);
+    const need =
+      group && people !== null && serves !== null && people > serves
+        ? Math.min(Math.ceil(people / serves), 20)
+        : null;
+    const groupNote =
+      group && people === null
+        ? 'group_ask'
+        : need !== null
+          ? 'group_plan'
+          : undefined;
     return {
       state,
       view: this.foodView(state),
@@ -485,17 +625,22 @@ export class ActionsService {
             ? familyOnly && people
               ? 'no_family'
               : 'no_match'
-            : offers
-              ? 'no_offers'
-              : dropped
-                ? 'dropped'
-                : refusalOnly
-                  ? 'avoiding'
-                  : undefined,
+            : groupNote
+              ? groupNote
+              : offers
+                ? 'no_offers'
+                : dropped
+                  ? 'dropped'
+                  : refusalOnly
+                    ? 'avoiding'
+                    : undefined,
       detail: {
         ...(sizeMissing ? { sizeAsked: sizeReq.sizeWord ?? undefined } : {}),
         ...(noMatch && budget ? { budget } : {}),
         ...(people ? { people } : {}),
+        ...(serves !== null && group ? { serves } : {}),
+        ...(group && people === null && !named.length ? { askKind: true } : {}),
+        ...(need !== null ? { need, planTotal: need * top.price } : {}),
         ...(refusalOnly
           ? {
               avoided:
@@ -730,7 +875,18 @@ export class ActionsService {
     if (!target) {
       return { state, view: textView, note: 'nothing_shown' };
     }
-    const qty = Math.min(Math.max(ctx.args.qty ?? 1, 1), 20);
+    // "اه" to two platters for ten: two go in, not one.
+    const serves = SHARES.test((target.tags ?? []).join(' '))
+      ? servesOf(target)
+      : null;
+    const crowdQty =
+      ctx.args.qty == null &&
+      state.people !== null &&
+      serves !== null &&
+      state.people > serves
+        ? Math.ceil(state.people / serves)
+        : null;
+    const qty = Math.min(Math.max(ctx.args.qty ?? crowdQty ?? 1, 1), 20);
     // "عايز برجر" then "زود بطاطس": the burger on screen plus the fries, not
     // the fries alone. Only with no order open yet and the same kitchen.
     if (
@@ -762,6 +918,18 @@ export class ActionsService {
       overBudgetOk: Boolean(again && pending?.reason === 'over_budget'),
       sizeAsked,
     });
+    if (crowdQty !== null && added.note === undefined) {
+      return {
+        ...added,
+        note: 'group_added',
+        detail: {
+          ...added.detail,
+          qty,
+          people: state.people!,
+          serves: serves!,
+        },
+      };
+    }
     return this.askGroupQty(ctx, added, target);
   }
 

@@ -209,6 +209,19 @@ export function chatTitle(
   const ar = lang === 'ar';
   // A placed order keeps the name it had while it was being built.
   if (state.order_id) return null;
+  const crowd = state.group || (state.people !== null && state.people >= 3);
+  const forN = state.people
+    ? ar
+      ? ` لـ ${state.people}`
+      : ` for ${state.people}`
+    : '';
+  if (state.cart.length && crowd) {
+    const kitchen = state.quote?.restaurant_name ?? state.cart[0].name;
+    return clip(
+      ar ? `عزومة${forN} من ${kitchen}` : `Gathering${forN} from ${kitchen}`,
+      48,
+    );
+  }
   if (state.cart.length) {
     const [first, second] = state.cart.map((l) => l.name);
     const more = state.cart.length - 2;
@@ -227,6 +240,15 @@ export function chatTitle(
     cuisineLabel(state.query, ar),
     ...mood.food.slice(0, 2),
   ].filter(Boolean);
+  if (crowd) {
+    // "عزومة سي فود لـ 10", never the words they typed ("سي فود مفيش صنية").
+    const kind = label[0] ?? '';
+    return clip(
+      ar
+        ? `عزومة${kind ? ` ${kind}` : ''}${forN}`
+        : `${kind ? `${kind} ` : ''}gathering${forN}`,
+    );
+  }
   if (!label.length) return null;
   const budget = state.max_price
     ? ar

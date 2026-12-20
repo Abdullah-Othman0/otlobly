@@ -28,11 +28,30 @@ export interface Mood {
   hungryOnly: boolean;
   /** "تكفي ٥", "احنا 4", "for 3 people": how many are eating. */
   people: number | null;
+  /** A crowd: "عزومة", "جماعة", or three people or more. */
+  group: boolean;
 }
 
 // The customer types sentences, the catalog stores words. Fillers would match
 // dish names by accident, so they go before anything is searched.
 export const STOP_WORDS = new Set([
+  'كتير',
+  'كتيير',
+  'ناس',
+  'لناس',
+  'عندي',
+  'عندنا',
+  'مفيش',
+  'اجيب',
+  'أجيب',
+  'نجيب',
+  'هجيب',
+  'يسطا',
+  'ياسطا',
+  'فود',
+  'وسي',
+  'تبقا',
+  'تبقى',
   'and',
   'another',
   'any',
@@ -236,8 +255,9 @@ const SWEET =
   /حلويات|حلوى|حاجه حلوه|حاجة حلوة|حاجة حلوه|حاجه حلوة|dessert|sweet/i;
 const SAVORY = /حادق|حادقه|حادقة|مالح|مالحة|savou?ry|salty/i;
 const SPICY = /حراق|حراقة|حراقه|سبايسي|spicy/i;
+// "عندي عزومة" / "اكل كتير لناس كتير" / "صنية": a crowd, not a dish.
 const GROUP =
-  /جماعة|جماعه|عيلة|عيله|العيلة|العيله|اصحابي|أصحابي|صحابي|لمة|لمه|group|family|friends|sharing/i;
+  /جماعة|جماعه|عيلة|عيله|العيلة|العيله|اصحابي|أصحابي|صحابي|لمة|لمه|عزومة|عزومه|عزومات|عزايم|ناس كتير|صنية|صنيه|صينية|صينيه|صواني|group|family|friends|sharing|party|gathering|platter|tray/i;
 const ALONE = /لوحدي|alone|just me/i;
 
 const PEOPLE_WORDS: Record<string, number> = {
@@ -290,6 +310,11 @@ const PEOPLE_PATTERNS = [
   ),
   new RegExp(`(?:^|\\s)(?:لـ|ل)\\s*${COUNT}\\s*${PERSONS}`, 'i'),
   new RegExp(`(?:^|\\s)${COUNT}\\s*${PERSONS}`, 'i'),
+  // "عزومة لـ 12", "صنية ل 10": with a crowd word, "لـ N" is a head count.
+  new RegExp(
+    `(?:عزومة|عزومه|صنية|صنيه|صينية|صينيه|جماعة|جماعه|party|gathering)\\s+(?:لـ|ل|for)\\s*${COUNT}`,
+    'i',
+  ),
 ];
 
 /** How many are eating, and the text without those words. */
@@ -595,6 +620,7 @@ export function readMood(text?: string | null, answeringMood = false): Mood {
       ALONE.test(rest),
     hungryOnly,
     people,
+    group: GROUP.test(rest) || (people !== null && people >= 3),
   };
 }
 
