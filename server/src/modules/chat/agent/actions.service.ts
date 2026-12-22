@@ -10,6 +10,7 @@ import {
   cuisineExclusions,
   cuisineLabel,
   dishRequest,
+  eitherOr,
   readMood,
 } from './mood';
 import {
@@ -87,6 +88,15 @@ export interface NoteDetail {
   planTotal?: number;
   /** A crowd that has not named a kind of food yet. */
   askKind?: boolean;
+  /** "X ولا Y": the best of the second kind, next to the one on screen. */
+  other?: {
+    name: string;
+    price: number;
+    restaurant: string;
+    serves?: number;
+    need?: number;
+    planTotal?: number;
+  };
 }
 
 type Handler = (ctx: ActionContext) => Promise<ActionResult>;
@@ -334,6 +344,22 @@ export class ActionsService {
     ) {
       return this.askMood(ctx);
     }
+
+    // "سي فود ولا مشويات؟" shows the best of each, side by side. "احنا 8"
+    // right after counts both again for that many.
+    const peopleOnly =
+      mood.people !== null && !mood.food.length && !mood.cuisine.length;
+    const pair =
+      eitherOr(ctx.args.query) ??
+      (peopleOnly && !ctx.state.cart.length ? eitherOr(ctx.state.query) : null);
+    if (pair) {
+      const compared = await this.compare(ctx, pair, mood.people);
+      if (compared) return compared;
+    }
+    // "السي فود" after "سي فود ولا مشويات؟": the one of the two they named,
+    // counted for them, not a new search that skips it as already seen.
+    const chosen = this.chosenSide(ctx, mood);
+    if (chosen) return chosen;
 
     // "احنا 8" with the family platter on screen: count that platter, don't
     // look for another dish.
@@ -648,6 +674,170 @@ export class ActionsService {
                 mood.avoid[0],
             }
           : {}),
+      },
+    };
+  }
+
+  /** The best dish of each kind they are choosing between, the first on
+   *  screen and the second beside it, each counted for the crowd. Null when
+   *  either side has nothing near them; the plain search then answers. */
+  private async compare(
+    ctx: ActionContext,
+    pair: [string, string],
+    peopleNow: number | null,
+  ): Promise<ActionResult | null> {
+    const whole = pair.join(' ');
+    const mood = readMood(whole);
+    const people = peopleNow ?? mood.people ?? ctx.state.people;
+    const group =
+      mood.group || ctx.state.group || (people !== null && people >= 3);
+    const budget = mood.maxPrice ?? ctx.state.max_price;
+    const avoid = ctx.state.avoid;
+    const baseLimit = this.num('chat.candidateLimit', 10);
+    const best = async (side: string): Promise<Candidate | null> => {
+      const m = readMood(side);
+      const terms = [...m.cuisine, ...m.food, ...m.include].filter(
+        (w) => w !== 'sharing' && !avoid.includes(w),
+      );
+      const filters = {
+        avoid: [
+          ...avoid,
+          ...cuisineExclusions(side).filter((w) => !m.food.includes(w)),
+          ...(group ? [] : ['family']),
+        ],
+        maxPrice: null,
+        maxTotal: budget,
+      };
+      const limit = group ? Math.max(baseLimit, 60) : baseLimit;
+      const found =
+        (await this.pick(ctx, limit, terms, [], filters)) ??
+        (budget !== null
+          ? await this.pick(ctx, limit, terms, [], {
+              ...filters,
+              maxTotal: null,
+              maxPrice: budget,
+            })
+          : null);
+      if (!found) return null;
+      return (group ? sortForGroup(found, people) : found)[0] ?? null;
+    };
+    const a = await best(pair[0]);
+    const b = await best(pair[1]);
+    if (!a || !b || a.menu_item_id === b.menu_item_id) return null;
+    const count = (c: Candidate) => {
+      const serves = servesOf(c);
+      const need =
+        people !== null && serves !== null
+          ? Math.min(Math.max(Math.ceil(people / serves), 1), 20)
+          : null;
+      return {
+        ...(serves !== null ? { serves } : {}),
+        ...(need !== null ? { need, planTotal: need * c.price } : {}),
+      };
+    };
+    const ca = count(a);
+    const cb = count(b);
+    const candidates = [a, b];
+    const logIds = await this.catalog.logRecommendations(
+      ctx.userId,
+      candidates,
+    );
+    const state: ConversationState = {
+      ...ctx.state,
+      mood_asked: true,
+      awaiting_mood: false,
+      max_price: budget,
+      people,
+      group,
+      phase: 'VIEWING_RECOMMENDATION',
+      query: pair.join(' ولا '),
+      candidates,
+      cursor: 0,
+      shown: this.mergeShown(ctx.state.shown, [a]),
+    };
+    return {
+      state,
+      view: this.foodView(state),
+      logIds,
+      note: 'compare',
+      detail: {
+        ...(people !== null ? { people } : {}),
+        ...ca,
+        other: {
+          name: b.name,
+          price: b.price,
+          restaurant: b.restaurant_name,
+          ...cb,
+        },
+      },
+    };
+  }
+
+  private chosenSide(
+    ctx: ActionContext,
+    mood: ReturnType<typeof readMood>,
+  ): ActionResult | null {
+    const before = eitherOr(ctx.state.query);
+    const pair = ctx.state.candidates;
+    if (!before || pair.length !== 2 || ctx.state.cart.length) return null;
+    if (mood.avoid.length || mood.maxPrice !== null || mood.cheaper) {
+      return null;
+    }
+    const said = new Set([...mood.cuisine, ...mood.food]);
+    const kinds = (side: string) => {
+      const m = readMood(side);
+      return [...m.cuisine, ...m.food].filter((w) => w !== 'sharing');
+    };
+    const hits = before.map((side) => kinds(side).some((w) => said.has(w)));
+    const q = ctx.args.query ?? '';
+    const first = /(^|\s)(الأولى|الاولى|الاوله|الأول|الاول|first)(\s|$)/i.test(
+      q,
+    );
+    const second =
+      /(^|\s)(التانية|التانيه|الثانية|الثانيه|التاني|second)(\s|$)/i.test(q);
+    const index =
+      hits[0] && !hits[1]
+        ? 0
+        : hits[1] && !hits[0]
+          ? 1
+          : first && !second
+            ? 0
+            : second && !first
+              ? 1
+              : null;
+    if (index === null) return null;
+    const pick = pair[index];
+    const people = mood.people ?? ctx.state.people;
+    const serves = servesOf(pick);
+    const need =
+      people !== null && serves !== null
+        ? Math.min(Math.max(Math.ceil(people / serves), 1), 20)
+        : null;
+    const state: ConversationState = {
+      ...ctx.state,
+      people,
+      group: true,
+      phase: 'VIEWING_RECOMMENDATION',
+      query: ctx.args.query ?? ctx.state.query,
+      candidates: [pick, pair[1 - index]],
+      cursor: 0,
+      shown: this.mergeShown(ctx.state.shown, [pick]),
+    };
+    return {
+      state,
+      view: this.foodView(state),
+      note:
+        need === null || serves === null
+          ? people === null
+            ? 'group_ask'
+            : undefined
+          : need > 1
+            ? 'group_plan'
+            : 'group_fits',
+      detail: {
+        ...(people !== null ? { people } : {}),
+        ...(serves !== null ? { serves } : {}),
+        ...(need !== null ? { need, planTotal: need * pick.price } : {}),
       },
     };
   }

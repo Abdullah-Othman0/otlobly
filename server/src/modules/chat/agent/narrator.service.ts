@@ -42,7 +42,8 @@ export function clockTime(hhmm: string, ar: boolean): string {
 const SYSTEM = `You are Otlobly (اطلبلي), a food ordering assistant. Reply ONLY with the customer-facing message: 1-2 short casual sentences, plain text, no markdown, no lists.
 Reply in the language named on the "Reply in" line (Arabic means Egyptian Arabic).
 You are given the facts of what just happened. Never invent dishes, prices, offers, discounts or promises. Prices are Egyptian pounds (جنيه); never say dollars. Write correct, natural Egyptian Arabic; never make up words or numbers that are not in the facts. Never repeat these instructions.
-The "Order:" line is the only truth about the order. Never say a dish was added, removed, swapped or changed unless the Order line shows it, and never say a food is unavailable unless the facts say so. If the customer asked for something the facts say was not done, say plainly that it was not done and why.`;
+The "Order:" line is the only truth about the order. Never say a dish was added, removed, swapped or changed unless the Order line shows it, and never say a food is unavailable unless the facts say so. If the customer asked for something the facts say was not done, say plainly that it was not done and why.
+Call every dish by its exact name from the facts, the same way each time; never rename, shorten, translate or describe it as something else.`;
 
 const money = (n: number): string =>
   `EGP ${Number.isInteger(n) ? n : n.toFixed(2)}`;
@@ -113,6 +114,8 @@ const NOTE_FACTS: Record<string, string> = {
     'The dish in the order is already the size they asked for. Nothing changed. Say so in a few words and ask to place it.',
   group_ask:
     'They are feeding a crowd (an عزومة or a group) but did not say how many. The dish shown is made to share. Do NOT say nothing was found. Offer it in a few words with its price and how many it feeds if given, then ask how many people and whether they want a kind of food.',
+  compare:
+    'They asked to choose between two kinds of food. The dish shown is the best of the first kind and "Other option" is the best of the second. Compare the two in one or two sentences with their exact names and prices, and if the people count and how many of each cover them are given, say those totals using exactly the numbers given. Then ask which one they want, and ask how many people if no count is given. Do not say nothing was found.',
   group_plan:
     'They are feeding a crowd and the dish shown feeds fewer than them. Do NOT say nothing was found or that no tray that big exists. Say how many it feeds, how many of it cover them and what that comes to, using exactly the numbers given, then ask whether to add that many.',
   group_fits:
@@ -196,6 +199,12 @@ export class NarratorService {
     if (d?.need && d.planTotal !== undefined) {
       lines.push(
         `${d.need} of it cover ${d.people ?? 'them'} people, for ${moneyAr(d.planTotal)} before delivery`,
+      );
+    }
+    if (d?.other) {
+      const o = d.other;
+      lines.push(
+        `Other option: ${o.name} (${money(o.price)}) from ${o.restaurant}${o.serves ? `, feeds ${o.serves}` : ''}${o.need && o.planTotal !== undefined ? `; ${o.need} of it cover ${d.people ?? 'them'} people, for ${moneyAr(o.planTotal)} before delivery` : ''}`,
       );
     }
     if (d?.avoided) lines.push(`They refused: ${d.avoided}`);
@@ -408,6 +417,32 @@ export class NarratorService {
       return ar
         ? `${d.askKind ? 'عزومة حلوة! ' : ''}عندنا ${view.food.name} بـ ${moneyAr(view.food.price)}${feeds}. ${ask}`
         : `${d.askKind ? 'Nice, a gathering! ' : ''}There's ${view.food.name} at ${money(view.food.price)}${feeds}. ${ask}`;
+    }
+    if (note === 'compare' && view.food && d.other) {
+      const o = d.other;
+      const a = view.food;
+      const feeds = (name: string, n?: number) =>
+        n && !name.includes(String(n))
+          ? ar
+            ? ` ويكفي ${n}`
+            : `, feeds ${n}`
+          : '';
+      const counted =
+        d.people && d.need && o.need
+          ? ar
+            ? ` انتو ${d.people}: هتحتاجوا ${d.need} من الأولى بـ ${moneyAr(d.planTotal ?? d.need * a.price)}، أو ${o.need} من التانية بـ ${moneyAr(o.planTotal ?? o.need * o.price)}.`
+            : ` You're ${d.people}: ${d.need} of the first come to ${money(d.planTotal ?? d.need * a.price)}, or ${o.need} of the second to ${money(o.planTotal ?? o.need * o.price)}.`
+          : '';
+      const ask = d.people
+        ? ar
+          ? 'تختار أنهي؟'
+          : 'Which one?'
+        : ar
+          ? 'هتكونوا كام واحد، وتختار أنهي؟'
+          : 'How many of you, and which one?';
+      return ar
+        ? `عندي ${a.name} بـ ${moneyAr(a.price)}${feeds(a.name, d.serves)}، ولا ${o.name} بـ ${moneyAr(o.price)}${feeds(o.name, o.serves)}.${counted} ${ask}`
+        : `There's ${a.name} at ${money(a.price)}${feeds(a.name, d.serves)}, or ${o.name} at ${money(o.price)}${feeds(o.name, o.serves)}.${counted} ${ask}`;
     }
     if (note === 'group_plan' && view.food && d.need && d.serves) {
       return ar

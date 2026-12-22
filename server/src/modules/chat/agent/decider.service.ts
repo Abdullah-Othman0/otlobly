@@ -3,6 +3,7 @@ import { LlmService } from '../llm.service';
 import {
   asksOffers,
   dishRequest,
+  eitherOr,
   namesCuisine,
   readMood,
   readPeople,
@@ -150,7 +151,11 @@ export class DeciderService {
       (mood.people !== null || mood.group) && !mood.food.length;
     if (
       !input.state.cart.length &&
-      (namesCuisine(input.message) || budgetOnly || offersOnly || peopleOnly)
+      (namesCuisine(input.message) ||
+        budgetOnly ||
+        offersOnly ||
+        peopleOnly ||
+        eitherOr(input.message) !== null)
     ) {
       return {
         action: 'SEARCH_FOOD',
