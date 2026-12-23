@@ -310,6 +310,8 @@ const PEOPLE_PATTERNS = [
   ),
   new RegExp(`(?:^|\\s)(?:لـ|ل)\\s*${COUNT}\\s*${PERSONS}`, 'i'),
   new RegExp(`(?:^|\\s)${COUNT}\\s*${PERSONS}`, 'i'),
+  // "بتاع ٨": the one for eight, in answer to "هتكونوا كام واحد؟".
+  new RegExp(`(?:^|\\s)(?:بتاع|بتاعة|بتاعه|بتاعت|بتوع)\\s+${COUNT}`, 'i'),
   // "عزومة لـ 12", "صنية ل 10": with a crowd word, "لـ N" is a head count.
   new RegExp(
     `(?:عزومة|عزومه|صنية|صنيه|صينية|صينيه|جماعة|جماعه|party|gathering)\\s+(?:لـ|ل|for)\\s*${COUNT}`,
@@ -661,3 +663,28 @@ const ADD_FILLER = new Set(
     ' ',
   ),
 );
+
+// "مش عايز سمك ولا فراخ" refuses both; it is not a choice.
+const EITHER_OR_REFUSAL =
+  /(^|\s)(مش|بلاش|من غير|ماعدا|ما عدا|الا|إلا|ابعد|بعيد|no|not|without|don'?t|except|avoid|neither|nor)(\s|$)/i;
+
+/** "سي فود ولا مشويات؟": two kinds of food to choose between, each side
+ *  with something to search for. Null for "مش عايز سمك ولا فراخ" (neither)
+ *  and for anything that is not a choice between two kinds. */
+export function eitherOr(
+  query: string | null | undefined,
+): [string, string] | null {
+  const q = (query ?? '').trim();
+  if (!q || EITHER_OR_REFUSAL.test(q)) return null;
+  const parts = q.split(/\s+(?:ولا|وإلا|والا|أو|او|or)\s+/i);
+  if (parts.length !== 2) return null;
+  const kinds = (side: string): string[] => {
+    const m = readMood(side);
+    return [...m.cuisine, ...m.food].filter((w) => w !== 'sharing');
+  };
+  const a = kinds(parts[0]);
+  const b = kinds(parts[1]);
+  if (!a.length || !b.length) return null;
+  if (a.every((w) => b.includes(w))) return null;
+  return [parts[0], parts[1]];
+}
